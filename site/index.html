@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#182638">
+  <title>In passing</title>
+  <meta name="description" content="A meteor crosses an estuary as daylight gives way to stars and returns at dawn. Four things are adrift in the near water.">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    // The page is complete as it is written. The scene is laid over it, and taken
+    // off again if any part of it fails to arrive.
+    document.documentElement.className='scene';
+    addEventListener('error',()=>{if(!window.begun)document.documentElement.className=''},true);
+  </script>
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <a class="skip read" href="#read">Read this as a page</a>
+  <main aria-label="An estuary over the course of one day. A meteor crosses the sky. Scroll to walk out to the water. Space pauses. Escape returns to the start.">
+    <canvas></canvas>
+  </main>
+  <header>
+    <img src="still.jpg" width="1280" height="800" alt="An album, a television and a laptop afloat in an estuary at sunset, and a leather briefcase, drawn in flat colours and thin lines.">
+  </header>
+<!-- works -->
+</body>
+</html>

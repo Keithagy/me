@@ -1,0 +1,52 @@
+// What is written in content/ arrives on the page, and what is wrong with it is said.
+import test,{after,before} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,writeFile,readFile,readdir,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {build} from '../build/site.js';
+import {content} from './help/content.js';
+
+let dir,dist,page;
+before(async()=>{
+  dir=await mkdtemp(path.join(tmpdir(),'in-passing-'));dist=path.join(dir,'dist');
+  await build({content:await content(path.join(dir,'content')),dist});
+  page=await readFile(path.join(dist,'index.html'),'utf8');
+});
+after(()=>rm(dir,{recursive:true}));
+// Builds one file, or a few, and gives back what was wrong.
+async function wrong(files){
+  const at=await mkdtemp(path.join(dir,'wrong-'));
+  for(const [name,text] of Object.entries(files)){const file=path.join(at,'content',name);await mkdir(path.dirname(file),{recursive:true});await writeFile(file,text)}
+  return build({content:path.join(at,'content'),dist:path.join(at,'dist')}).then(()=>'',e=>{assert(e.expected,e.stack);return e.message});
+}
+
+test('everything is on one plain page, the newest first',()=>{
+  for(const said of ['Low water','Boats on mud','<strong>The boats.</strong>','A Name','id="clock"','<audio','id="tone"'])assert(page.includes(said),said);
+  assert(page.indexOf('id="low-water"')<page.indexOf('id="second"'));
+  assert(!page.includes('Not ready'),'a draft is left out');
+});
+test('pictures are written afresh, at the sizes the page says',async()=>{
+  const src=page.match(/src="(works\/low-water\/boats-at-dusk\.jpg)" width="900" height="600"/)?.[1];
+  assert(src);
+  assert(!(await readFile(path.join(dist,src))).includes('Exif'));
+  assert((await readFile(path.join(dist,src+'.js'),'utf8')).startsWith('carry('),'and carried in a script for a page opened from a folder');
+});
+test('a program is quoted from its own file, and only what is wanted is published',async()=>{
+  assert.match(page,/data-file="src\/clock\.js" data-line="1"/);assert(page.includes('const hands=[now%12,now%60];'));
+  const files=await readdir(path.join(dist,'works/clock/source'),{recursive:true});
+  assert(files.includes(path.join('src','clock.js.txt')));assert(!files.some(f=>/env/.test(f)),'nothing secret: '+files);
+});
+test('a mistake names its file and line, and what to do',async()=>{
+  assert.match(await wrong({'photo-essays/a/index.md':'---\ntitle: A\ndate: yesterday\n---\nWords\n'}),/content\/photo-essays\/a\/index\.md:3\n.*yesterday.*not a date/);
+  assert.match(await wrong({'photo-essays/a/index.md':'Words\n\n![x](Boat.jpg)\n','photo-essays/a/boat.jpg':''}),/index\.md:3\n.*There is boat\.jpg/);
+  assert.match(await wrong({'code/a.md':'---\nsource: ../p\nfiles: *.js\n---\n```js a.js "nowhere"\n```\n','p/a.js':'1\n'}),/a\.md:5\n.*“nowhere” is nowhere in a\.js/);
+  assert.match(await wrong({'about/a.md':''}),/nothing in it yet/);
+  assert.match(await wrong({'code/a.md':'x','about/a.md':'y'}),/same name/);
+});
+test('nothing is published that has a password in it',async()=>{
+  const key='AKIA'+'ABCDEFGHIJKLMNOP',program=text=>({'code/a.md':'---\nsource: ../p\nfiles: *.js\n---\nWords\n','p/a.js':text});
+  assert.match(await wrong(program(`const id="${key}"\n`)),/password or a key/);
+  assert.match(await wrong(program('const password="correct horse"\n')),/password or a key/);
+  assert.equal(await wrong(program('const colour="blue"\n')),'');
+});

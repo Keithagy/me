@@ -1,0 +1,120 @@
+// The graphics card, with less ceremony. A texture has a name, and a program uses
+// whichever textures its own source mentions, so nothing has to be numbered or kept in order.
+const COVER=`#version 300 es
+void main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,1.,1.);}`;
+
+// Constants and pieces of shader, one after another, as one source.
+const number=x=>{const t=String(+x.toFixed(6)),n=/[.e]/.test(t)?t:t+'.';return x<0?`(${n})`:n};
+const constant=v=>Array.isArray(v)?`vec${v.length}(${v.map(number)})`:number(v);
+export const constants=values=>Object.entries(values).map(([name,v])=>`const ${Array.isArray(v)?'vec'+v.length:'float'} ${name}=${constant(v)};`).join('\n')+'\n';
+export const shader=(...parts)=>'#version 300 es\nprecision highp float;precision highp int;precision highp sampler2D;precision highp sampler2DArray;\n'+parts.join('\n');
+
+export function GPU(gl){
+  const textures={},fine=gl.getExtension('EXT_texture_filter_anisotropic');
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+
+  // ---- Textures
+  // Makes one, or gives one another size. `w` and `h` can wait until it is known what goes in it.
+  function texture(name,{format='RGBA8',w,h,layers,data=null,smooth=true,mip=false,wrap='CLAMP_TO_EDGE',levels}={}){
+    let t=textures[name];
+    if(!t||layers){
+      if(t)gl.deleteTexture(t.id);
+      const kind=layers?gl.TEXTURE_2D_ARRAY:gl.TEXTURE_2D,filter=smooth?gl.LINEAR:gl.NEAREST,put=(key,value)=>gl.texParameteri(kind,gl[key],value);
+      t=textures[name]={id:gl.createTexture(),kind,mip};
+      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(kind,t.id);
+      put('TEXTURE_MIN_FILTER',mip?gl.LINEAR_MIPMAP_LINEAR:filter);put('TEXTURE_MAG_FILTER',filter);put('TEXTURE_WRAP_S',gl[wrap]);put('TEXTURE_WRAP_T',wrap==='REPEAT'?gl.REPEAT:gl.CLAMP_TO_EDGE);
+      if(levels)put('TEXTURE_MAX_LEVEL',levels);
+      if(mip&&fine)gl.texParameterf(kind,fine.TEXTURE_MAX_ANISOTROPY_EXT,8);
+      if(layers)gl.texStorage3D(kind,Math.floor(Math.log2(Math.max(w,h)))+1,gl[format],w,h,layers);
+    }
+    Object.assign(t,{format,w,h});
+    if(w&&!layers)write(name,data);
+    return t;
+  }
+  // Puts numbers in it, or a picture of any size.
+  function write(name,data,layer){
+    const t=textures[name],{kind,format,w,h}=t,whole=/8$/.test(format),layout=format.startsWith('RGBA')?gl.RGBA:gl.RED,type=whole?gl.UNSIGNED_BYTE:gl.FLOAT;
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(kind,t.id);
+    if(layer!==undefined)gl.texSubImage3D(kind,0,0,0,layer,w,h,1,gl.RGBA,gl.UNSIGNED_BYTE,data);
+    else if(data&&!ArrayBuffer.isView(data))gl.texImage2D(kind,0,gl[format],layout,type,data);
+    else gl.texImage2D(kind,0,gl[format],w,h,0,layout,type,data);
+    if(t.mip&&data)gl.generateMipmap(kind);
+  }
+  function shrink(name){const {kind,id}=textures[name];gl.activeTexture(gl.TEXTURE0);gl.bindTexture(kind,id);gl.generateMipmap(kind)}
+
+  // ---- Programs
+  const PUT={
+    [gl.FLOAT]:'1f',[gl.FLOAT_VEC2]:'2f',[gl.FLOAT_VEC3]:'3f',[gl.FLOAT_VEC4]:'4f',[gl.INT]:'1i',[gl.BOOL]:'1i'
+  };
+  function program(fragment,vertex=COVER){
+    const p=gl.createProgram(),stages=[[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]].map(([kind,source])=>{
+      const s=gl.createShader(kind);
+      gl.shaderSource(s,source);gl.compileShader(s);gl.attachShader(p,s);
+      return s;
+    });
+    gl.linkProgram(p);
+    // The card compiles several at once if it is not asked about each of them in turn, so
+    // nothing is asked until a program is first used.
+    let uniforms,samplers;
+    function find(){
+      if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(stages.map(s=>gl.getShaderInfoLog(s)).filter(Boolean).join('\n')||gl.getProgramInfoLog(p));
+      uniforms={};samplers=[];
+      gl.useProgram(p);
+      for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){
+        const {name,type,size}=gl.getActiveUniform(p,i),at=gl.getUniformLocation(p,name),plain=name.replace('[0]','');
+        if(type===gl.SAMPLER_2D||type===gl.SAMPLER_2D_ARRAY){gl.uniform1i(at,samplers.length);samplers.push(plain)}
+        else if(type===gl.FLOAT_MAT3)uniforms[plain]=rows=>gl.uniformMatrix3fv(at,true,rows.flat());
+        else{
+          const one=PUT[type],many='uniform'+one+'v',only='uniform'+one;
+          uniforms[plain]=v=>Array.isArray(v)||ArrayBuffer.isView(v)?gl[many](at,size>1&&Array.isArray(v[0])?v.flat():v):gl[only](at,v);
+        }
+      }
+    }
+    const self={
+      check(){if(!uniforms)find();return self},
+      // Values are given by name. What a program does not mention, it does not mind.
+      set(values){for(const name in values)uniforms[name]?.(values[name]);return self},
+      use(values){
+        self.check();
+        gl.useProgram(p);
+        samplers.forEach((name,i)=>{const t=textures[name];gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(t.kind,t.id)});
+        return values?self.set(values):self;
+      }
+    };
+    return self;
+  }
+
+  // ---- Places to draw
+  // One or two textures of the same size, and depth if it needs it.
+  function target(names,{depth=false}={}){
+    const buffer=gl.createFramebuffer(),{w,h}=textures[names[0]];
+    gl.bindFramebuffer(gl.FRAMEBUFFER,buffer);
+    names.forEach((name,i)=>gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,textures[name].id,0));
+    gl.drawBuffers(names.map((_,i)=>gl.COLOR_ATTACHMENT0+i));
+    const store=depth&&gl.createRenderbuffer();
+    if(store){
+      gl.bindRenderbuffer(gl.RENDERBUFFER,store);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,store);
+    }
+    if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('This cannot be drawn on here');
+    return {w,h,draw(f){gl.bindFramebuffer(gl.FRAMEBUFFER,buffer);gl.viewport(0,0,w,h);f()},drop(){gl.deleteFramebuffer(buffer);if(store)gl.deleteRenderbuffer(store)}};
+  }
+  // Numbers for vertices, as `sizes` per vertex, one after another. `each` is for things drawn many times over.
+  function vertices(sizes,data,{index,each=0}={}){
+    const all=gl.createVertexArray(),stride=sizes.reduce((a,b)=>a+b)*4,buffers=[gl.createBuffer(),index&&gl.createBuffer()];
+    const fill=(data,index)=>{
+      gl.bindVertexArray(all);
+      gl.bindBuffer(gl.ARRAY_BUFFER,buffers[0]);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+      if(index){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buffers[1]);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,index,gl.STATIC_DRAW)}
+    };
+    fill(data,index);
+    sizes.reduce((at,n,i)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,stride,at*4);gl.vertexAttribDivisor(i,each);return at+n},0);
+    gl.bindVertexArray(null);
+    return {fill,use(f){gl.bindVertexArray(all);f();gl.bindVertexArray(null)}};
+  }
+  return {
+    gl,texture,write,shrink,program,target,vertices,textures,
+    cover(){gl.drawArrays(gl.TRIANGLES,0,3)},
+    page(){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight)}
+  };
+}

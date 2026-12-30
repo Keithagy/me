@@ -1,0 +1,21 @@
+{
+  "name": "in-passing",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build/index.js",
+    "dev": "node build/index.js --watch",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.11"
+  },
+  "dependencies": {
+    "esbuild": "^0.25.0",
+    "marked": "18.4.5",
+    "sharp": "0.35.6"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.50.0"
+  }
+}
