@@ -1,9 +1,10 @@
 // The files of a program, chosen so that nothing private is published by accident: only
 // what git keeps, where there is git, and never what looks like a secret, a lock file or
 // something no one would read. And quotations from them.
-import {readFile,readdir,stat,lstat,realpath} from 'node:fs/promises';
+import {readFile,readdir,lstat,realpath} from 'node:fs/promises';
+import {existsSync,realpathSync} from 'node:fs';
 import path from 'node:path';
-import {run} from './media.js';
+import {run,about} from './media.js';
 
 const SKIP=/(^|\/)(\.|node_modules\/|dist\/|vendor\/|__pycache__\/)|(lock|\.lock|-lock\.(json|yaml)|\.min\.\w+|\.map|\.snap)$/i;
 const SECRET=/(^|\/)[^/]*(secret|credential|passw|private[-_]?key|id_rsa|\.(pem|key|p12|pfx|keystore))[^/]*$/i;
@@ -11,44 +12,71 @@ const LEAK=/-----BEGIN [A-Z ]*PRIVATE KEY|\b(AKIA[0-9A-Z]{16}|gh[pousr]_\w{30,}|
 // Something called a password, given a value: in quotes, or on a line of its own in a file
 // of settings.
 const NAMED='["\'`]?[\\w-]*(?:passw(?:or)?d|passphrase|secret|api[_-]?key|access[_-]?key|private[_-]?key|token)[\\w-]*["\'`]?\\s*(?::=|=>|(?::\\s*\\w+\\s*)?=|:)\\s*';
-const QUOTED=RegExp(NAMED+'(["\'`])(?!\\1)[^\\n]{5,}?\\1','i'),SETTING=RegExp('^\\s*(?:export\\s+)?'+NAMED+'[^\\s"\'`#$<{]\\S{5,}','im'),SETTINGS=/\.(ya?ml|toml|ini|cfg|conf|properties|env|sh|bash|tfvars)$|(^|\/)[^.]*$/i;
+// The first can begin anywhere, so what is before the name is left out of it. Looking for that
+// too, from every letter of a long line, took seconds.
+const QUOTED=RegExp(NAMED.replace(/^.*?(?=\(\?:passw)/,'')+'(["\'`])(?!\\1)[^\\n]{5,}?\\1','i'),SETTING=RegExp('^\\s*(?:export\\s+)?'+NAMED+'[^\\s"\'`#$<{]\\S{5,}','im'),SETTINGS=/\.(ya?ml|toml|ini|cfg|conf|properties|env|sh|bash|tfvars)$|(^|\/)[^.]*$/i;
 const risky=(name,text)=>QUOTED.test(text)||SETTINGS.test(name)&&SETTING.test(text);
 const glob=g=>RegExp('^'+g.trim().replace(/^\.\//,'').replace(/\/$/,'/**').replace(/[.+^${}()|[\]\\]/g,'\\$&').replace(/\*\*\/?|\*|\?/g,m=>({'*':'[^/]*','?':'[^/]'}[m]||'.*'))+'$');
 // Folders after the files beside them, as they are usually listed.
 const deep=n=>n.split('/').map((part,i,all)=>(i<all.length-1?'1':'0')+part.toLowerCase()).join('/');
 
-// Every file there is, or null if git cannot say which are private.
-async function names(root,work){
-  try{return (await run('git','-C',root,'ls-files','-z','--cached','--others','--exclude-standard')).toString().split('\0')}
-  catch(error){
-    // Only where there is no git at all is everything looked at.
-    for(let above=root;;above=path.dirname(above)){
-      if(await stat(path.join(above,'.git')).catch(()=>null)){work.complain(`git could not say which files of ${work.source} are private: ${String(error.stderr||error.message).trim().split('\n')[0]}`,work.source);return null}
-      if(path.dirname(above)===above)break;
-    }
-    return (await readdir(root,{recursive:true,withFileTypes:true})).filter(f=>f.isFile()).map(f=>path.relative(root,path.join(f.parentPath,f.name)).split(path.sep).join('/'));
-  }
+// Which of a program's files are asked for. `files` is what it says at the top of the piece.
+export function wants(files){
+  const globs=files.split(',').map(g=>g.trim()).filter(Boolean).map(glob);
+  return name=>!!name&&!SKIP.test(name)&&!SECRET.test(name)&&globs.some(g=>g.test(name));
+}
+export const rootOf=work=>path.resolve(path.dirname(work.file),work.source.replace(/^~(?=\/|$)/,process.env.HOME||'~'));
+// The repository that a folder is in, if it is in one.
+const repository=dir=>{for(let at=dir;;at=path.dirname(at)){if(existsSync(path.join(at,'.git')))return at;if(path.dirname(at)===at)return null}};
+const real=dir=>{try{return realpathSync.native(dir)}catch{return null}};
+// Every file there is in these folders: what git keeps, or simply all of them where there is
+// no git. Each repository is asked once, however many programs are in it. Gives a function
+// that says which files of a folder are wanted by a program, and whether the folder comes
+// along with the writing `beside` it anyway. It is null if there is no such folder.
+export async function listed(roots){
+  const names=new Map(),wrong=new Map(),within=new Map();
+  await Promise.all([...new Set(roots)].filter(r=>about(r)?.isDirectory()).map(async root=>{
+    const at=real(root),repo=repository(at);
+    if(repo)within.set(repo,[...within.get(repo)||[],[root,path.relative(repo,at).split(path.sep).join('/')]]);
+    else names.set(root,(await readdir(root,{recursive:true,withFileTypes:true})).filter(f=>f.isFile()).map(f=>path.relative(root,path.join(f.parentPath,f.name)).split(path.sep).join('/')));
+  }));
+  await Promise.all([...within].map(async([repo,inside])=>{
+    try{
+      const all=(await run('git','-C',repo,'--literal-pathspecs','ls-files','-z','--cached','--others','--exclude-standard','--',...inside.map(([,at])=>at||'.'))).toString().split('\0').filter(Boolean);
+      // Each file goes to every one of the folders that it is somewhere in.
+      const folders=new Map();
+      for(const [root,at] of inside){names.set(root,[]);folders.set(at.normalize(),[...folders.get(at.normalize())||[],root])}
+      for(const parts of all.map(n=>n.split('/')))for(const i of parts.keys())for(const root of folders.get(parts.slice(0,i).join('/').normalize())||[])names.get(root).push(parts.slice(i).join('/'));
+    }catch(error){for(const [root] of inside)wrong.set(root,String(error.stderr||error.message).trim().split('\n')[0])}
+  }));
+  return ([root,files,beside])=>{
+    if(!names.has(root)&&!wrong.has(root))return null;
+    const repo=repository(real(root)),apart=!repo||repo!==repository(real(beside));
+    return JSON.stringify(wrong.has(root)?{wrong:wrong.get(root)}:{names:[...new Set(names.get(root).filter(wants(files)))].sort(),apart});
+  };
 }
 const shown=(work,name,text)=>({name,text,lines:text.split('\n').length,href:`works/${work.slug}/source/${name.split('/').map(encodeURIComponent).join('/')}.txt`});
-// `record` is what was kept of it (kept.js), for when it is not there.
-export async function filesOf(work,record,note){
+// `record` is what was kept of it (kept.js), for when it is not there. `ask` is where to ask
+// for what is there (last.js).
+export async function filesOf(work,record,note,ask){
   if(!work.source)return [];
   function gone(why,where){
     if(!record){work.complain(why,where);return []}
     note(`${why} ${record.files?'Its files are shown as they were when it was last built.':'What was quoted from it is shown as it was, without its files.'}`);
-    work.root=null;
+    work.apart=true;
     return (record.files||[]).map(f=>shown(work,f.name,f.text));
   }
-  const root=path.resolve(path.dirname(work.file),work.source.replace(/^~(?=\/|$)/,process.env.HOME||'~'));
-  if(!(await stat(root).catch(()=>null))?.isDirectory())return gone(`There is no folder at ${work.source}.`,work.source);
+  const root=rootOf(work),there=JSON.parse(ask.program([root,work.files||'',path.dirname(work.file)]));
+  if(!there)return gone(`There is no folder at ${work.source}.`,work.source);
   if(!work.files){work.complain('Say which files go with it, because anyone will be able to read them. Like this: files: src/**, README.md','source');return []}
-  work.root=root;
-  const all=await names(root,work);
-  if(!all)return [];
-  const picked=work.files.split(',').map(g=>g.trim()).filter(Boolean),wanted=picked.map(glob),inside=await realpath(root);
-  const found=(await Promise.all([...new Set(all)].filter(n=>n&&!SKIP.test(n)&&!SECRET.test(n)&&wanted.some(g=>g.test(n))).map(async name=>{
+  if(there.wrong){work.complain(`git could not say which files of ${work.source} are private: ${there.wrong}`,work.source);return []}
+  work.apart=there.apart;
+  const picked=work.files.split(',').map(g=>g.trim()).filter(Boolean),inside=await realpath(root);
+  const found=(await Promise.all(there.names.map(async name=>{
     // Links are not followed, so nothing outside the folder can come along.
-    const from=path.join(root,name),about=await lstat(from).catch(()=>null);
+    const from=path.join(root,name);
+    ask.link(from);
+    const about=await lstat(from).catch(()=>null);
     if(!about?.isFile()||!(await realpath(from)).startsWith(inside+path.sep))return;
     if(about.size>400e3){if(picked.includes(name))work.complain(`${name} is too long to show, at ${Math.round(about.size/1e3)} KB. Leave it out, or quote from it.`,'files');return}
     const body=await readFile(from);
@@ -59,6 +87,9 @@ export async function filesOf(work,record,note){
     return shown(work,name,text);
   }))).filter(Boolean);
   if(found.length>600)work.complain(`There are ${found.length} files in ${work.source}. Choose some, like this: files: src/**, README.md`,work.source);
+  // Each is published with an ending of its own, and a folder can have that name already.
+  const folders=new Set(found.flatMap(f=>f.name.split('/').map((_,i,all)=>all.slice(0,i).join('/'))));
+  for(const {name} of found)if(folders.has(name+'.txt')||folders.has(name+'.txt.js'))work.complain(`${name} and what is in the folder ${name}.txt would be in the same place. Leave one of them out.`,'files');
   if(!found.length&&!work.leaked)return gone(`There is nothing to show in ${work.source} that matches ${work.files}.`,work.source);
   return found.sort((a,b)=>deep(a.name)<deep(b.name)?-1:1);
 }

@@ -3,13 +3,19 @@
 A website written in markdown. Each piece of work is a file in [content](content), and it turns up in one of the four things out in the water.
 
     npm install        once, on a new computer
-    npm run dev        see it, and see it change on every save
+    npm run dev        see it, and see it change on every save, programs you write about too
     npm run build      make a portable copy in dist
     npm run build:web  make a smaller copy in dist for a web host
     npm run bench      measure the finished site in Chrome
     npm test           check that everything still works, in under a minute
 
-`dist` is the whole website. Both builds work on a web host. Use `npm run build` if you also want to double-click `dist/index.html`. It includes extra copies of the pictures, films and source files that a browser can read when opening a local folder. Each build replaces the previous one. Films and recordings need [ffmpeg](https://ffmpeg.org). On a Mac, run `brew install ffmpeg`.
+`dist` is the whole website. Both builds work on a web host. Use `npm run build` if you also want to double-click `dist/index.html`. It includes extra copies of the pictures, films and source files that a browser can read when opening a local folder.
+
+Only what has changed is made again. Each piece of work remembers what it was made from: its writing, its pictures, the files of its program, and the names that its links lead to. If none of that is different it is left alone, and so is every file in `dist` that would only come out the same. What comes of it is the same, to the letter, as if everything had been made from nothing, and `npm test` checks that. Whatever else is in `dist` is taken away, and a file there that was changed or lost is put back.
+
+The memory is in `.cache`, with every picture, film and recording that was made ready. They are known by what is in them, so one that is moved, renamed or copied is not made ready again. What nothing uses is thrown out after a month. `.cache` can be deleted at any time, and the next build takes longer.
+
+Films and recordings need [ffmpeg](https://ffmpeg.org). On a Mac, run `brew install ffmpeg`.
 
 ## Measuring the site
 
@@ -25,7 +31,7 @@ Add `--phone` to test the narrow layout on this machine. Add `--gpu` for a separ
 
 ## Adding something
 
-Put a file in the right folder. If it has pictures, make a folder for it, with the writing in `index.md`.
+Every piece of work is one folder, in the folder of its kind. The writing is `index.md`, and whatever it uses lies beside it: pictures, films, recordings, or the files of a program in `source`.
 
     content/
       photo-essays/              the album
@@ -34,15 +40,18 @@ Put a file in the right folder. If it has pictures, make a folder for it, with t
           bridge.jpg
           the misty river.jpg
       code/                      the laptop
-        in-passing.md
+        tide-clock/
+          index.md
+          source/
       audiovisual/               the television
         rough-sea-at-dover/
           index.md
           dover.mp4
       about/                     the letter in the briefcase
-        letter.md
+        letter/
+          index.md
 
-The folder's name is its address, `yoursite.com/#marsh-leaves`. To give it another later on, see [What stays](#what-stays). Start a name with `_` to keep it out until it is ready. If something is wrong nothing is built, and it says which file, which line, and what to do.
+The folder's name is its address, `yoursite.com/#marsh-leaves`, so no two can have the same one, whatever their kind. Everything else about a piece is at the top of its `index.md`, and to move, rename or remove it is to do that to one folder. A lone file, such as `code/tide-clock.md`, works too. To give it another later on, see [What stays](#what-stays). Start a name with `_` to keep it out until it is ready. If something is wrong nothing is built, and it says which file, which line, and what to do.
 
 What is there now is standing in for real work: two photo essays that are out of copyright, one of the first films of the sea, and this website as its own code project. They show what each layout can do. Delete them when yours are ready.
 
@@ -129,7 +138,7 @@ What it is, why, and how it works, with as many headings, screenshots and pieces
 ---
 title: In passing
 date: 2026-12-30
-source: ../..
+source: ../../..
 files: build/*.js, site/js/**
 ---
 ```

@@ -97,4 +97,4 @@ A block marked `glsl picture` is drawn live, among the writing about a program o
 | `noise(vec2)`, `hash(vec2,int)`, `box(vec2,vec2)` | Smooth noise, a number by chance for every square and every `int`, the distance to a rectangle |
 | `tone(vec3)`, `TAU` | How light a colour is, a full turn |
 
-[In passing](../content/code/in-passing.md) has one among its writing and [Ebb](../content/audiovisual/ebb/index.md) goes with a recording. A mistake leaves the screen dark, and the browser's console says which line.
+[In passing](../content/code/in-passing/index.md) has one among its writing and [Ebb](../content/audiovisual/ebb/index.md) goes with a recording. A mistake leaves the screen dark, and the browser's console says which line.

@@ -3,17 +3,17 @@
 // break because of it. It lies beside the writing, and belongs with it.
 import {readFile,writeFile} from 'node:fs/promises';
 import path from 'node:path';
-import {run} from './media.js';
 
 const place=(work,slug)=>path.join(path.dirname(work.file),work.own?'.kept.json':`.${slug}.kept.json`);
 const lines=text=>text.split('\n'),text=lines=>lines.join('\n');
-const repository=dir=>run('git','-C',dir,'rev-parse','--show-toplevel').then(b=>b.toString().trim(),()=>null);
 
 // Gives the quotations, by how they are written, and the files, or null if there is nothing.
-export async function recall(work){
+export async function recall(work,ask){
   // Under another name if the piece had one.
   for(const slug of [work.slug,...work.aliases]){
-    const file=place(work,slug),said=await readFile(file,'utf8').catch(()=>null);
+    const file=place(work,slug);
+    ask.file(file);
+    const said=await readFile(file,'utf8').catch(()=>null);
     if(said===null)continue;
     try{
       const {quotes,files}=JSON.parse(said);
@@ -22,15 +22,12 @@ export async function recall(work){
   }
   return null;
 }
-// Files that lie in the same repository as the writing come along with it anyway. `asked` is
-// what git has said already, by folder.
-export async function remember(work,files,quotes,asked){
-  const within=dir=>{if(!asked.has(dir))asked.set(dir,repository(dir));return asked.get(dir)};
-  const root=work.root,apart=root?await Promise.all([root,path.dirname(work.file)].map(within)).then(([a,b])=>!a||a!==b):true;
+// Files that lie in the same repository as the writing come along with it anyway.
+export async function remember(work,files,quotes){
   const all=pairs=>Object.fromEntries(pairs),keep={
     'what this is':`What ${path.basename(work.file)} shows of its program. It is used if the program moves, changes or is lost. Keep it with the writing.`,
     quotes:all([...quotes].map(([k,q])=>[k,{name:q.name,line:q.line,text:lines(q.text)}])),
-    ...(apart&&files.length?{files:all(files.map(f=>[f.name,lines(f.text)]))}:{})
+    ...(work.apart&&files.length?{files:all(files.map(f=>[f.name,lines(f.text)]))}:{})
   };
   const file=place(work,work.slug),said=JSON.stringify(keep,null,1)+'\n';
   if(await readFile(file,'utf8').catch(()=>null)!==said)await writeFile(file,said);

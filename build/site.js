@@ -1,12 +1,15 @@
 // Puts the website together: what is in content/, written out as plain pages, and the scene
 // in site/ that is laid over the first of them.
-import {readFile,writeFile,readdir,mkdir,rename,rm,cp,stat,copyFile} from 'node:fs/promises';
+import {readFile,writeFile,readdir,stat,copyFile} from 'node:fs/promises';
+import {readFileSync,lstatSync,constants} from 'node:fs';
 import path from 'node:path';
 import {isUtf8} from 'node:buffer';
 import esbuild from 'esbuild';
 import {read,render,pieces,escape,slugged,short} from './words.js';
-import {filesOf} from './source.js';
+import {filesOf,listed,rootOf} from './source.js';
 import {recall,remember} from './kept.js';
+import {last,asking,hash,filesIn,signAll} from './last.js';
+import {sign,within} from './media.js';
 
 export const ROOT=path.join(import.meta.dirname,'..'),CONTENT=path.join(ROOT,'content'),SITE=path.join(ROOT,'site'),DIST=path.join(ROOT,'dist');
 // The four things in the water, and what each one holds.
@@ -16,6 +19,8 @@ const KINDS=[
   {dir:'audiovisual',name:'Audiovisual art',keys:['by']},
   {dir:'about',name:'About me',keys:[]}
 ];
+// How it is all made. If that is something else now, everything is made again.
+const HOW=hash(...filesIn(import.meta.dirname).map(f=>readFileSync(path.join(import.meta.dirname,f))),(()=>{try{return readFileSync(path.join(ROOT,'node_modules/.package-lock.json'))}catch{return ''}})());
 const MD=/\.md$/i,TYPES={'.jpg':'image/jpeg','.webp':'image/webp','.mp4':'video/mp4','.webm':'video/webm'};
 
 // Shaders are carried as text, without their remarks.
@@ -31,8 +36,17 @@ async function script(){
   }
 }
 
-export async function build({content=CONTENT,dist=DIST,portable=true}={}){
-  const problems=[],out={media:new Map(),notes:[],kept:[]},texts=new Map(),taken=new Map();
+// The same again inside a script, for when the page is opened from a folder.
+const carry=(src,data)=>`carry(${JSON.stringify(src)},${JSON.stringify(data)})`;
+// A file of dist: what is in it, as a name for that, and how it is made.
+const text=said=>({id:hash(said),make:to=>writeFile(to,said)});
+const copy=(from,id)=>({id,make:to=>copyFile(from,to,constants.COPYFILE_FICLONE)});
+
+// Gives what there is to say about it. What was done is put in `did`: how many `pieces` there
+// are, which of them were `made`, which files it `wrote` and which are `gone`, and the
+// `programs` that were written about.
+export async function build({content=CONTENT,dist=DIST,portable=true}={},did={}){
+  const problems=[],notes=[],taken=new Map();
   // What belongs to the website itself, which no piece of work can be called.
   const kept=new Set(['works','all',...KINDS.map(k=>k.dir),...(await readdir(SITE,{withFileTypes:true})).filter(f=>f.isDirectory()).map(f=>f.name)]);
   // A browser reading from a folder has to be told which file is meant.
@@ -42,7 +56,6 @@ export async function build({content=CONTENT,dist=DIST,portable=true}={}){
   const near=file=>path.relative(path.dirname(content),file);
   // What every piece is called now, by that and by whatever it was called before.
   const names=new Map(KINDS.map(k=>[k.dir,k.dir]));
-  out.find=name=>names.get(name)||names.get(slugged(name));
   // Everything of one kind, the newest first. A name that starts with _ is a draft.
   async function entries({dir,keys}){
     const folder=path.join(content,dir),found=[];
@@ -57,7 +70,7 @@ export async function build({content=CONTENT,dist=DIST,portable=true}={}){
         if(!one){wrong('It needs a file called index.md.');continue}
         file=path.join(file,one);
       }else if(!MD.test(file)){
-        if(/\.(markdown|mdown|mdx|txt|rtf|docx?|pages|html?)$/i.test(file))out.notes.push(`${near(file)} is left out. If it is a piece of writing, its name has to end in .md.`);
+        if(/\.(markdown|mdown|mdx|txt|rtf|docx?|pages|html?)$/i.test(file))notes.push(`${near(file)} is left out. If it is a piece of writing, its name has to end in .md.`);
         continue;
       }
       try{bytes=await readFile(file)}catch(error){wrong(`could not be read: ${error.message.replace(/^\w+: |, .*/g,'')}.`);continue}
@@ -69,42 +82,50 @@ export async function build({content=CONTENT,dist=DIST,portable=true}={}){
       if(short(slug)!==slug)complain('has too long a name to be an address. Shorten it.');
       if(slug&&taken.has(slug))complain(`has the same name as ${near(taken.get(slug))}. Rename one of them.`);
       taken.set(slug,file);
-      found.push({file,near:near(file),slug,own,order:entry.name,complain,title:name.replace(/[-_]+/g,' ').replace(/^./,c=>c.toUpperCase()),...read(text,keys,complain)});
+      found.push({file,near:near(file),slug,own,text,order:entry.name,complain,title:name.replace(/[-_]+/g,' ').replace(/^./,c=>c.toUpperCase()),...read(text,keys,complain)});
     }
     return found.sort((a,b)=>(b.date||'').localeCompare(a.date||'')||a.order.localeCompare(b.order,'en',{numeric:true}));
   }
   // All of a piece, and what the landing page says of it. Only the newest of each kind is
   // there in full. Each has a page of its own, and the scene sends for that when someone is
   // near it, so what comes first stays small however many there are. Letters are all there.
-  async function article(work,dir,first){
-    const record=work.source?await recall(work):null,source=await filesOf(work,record,what=>out.notes.push(`${work.near}: ${what}`));
+  async function article(work,dir,first,ask){
+    const out={ask,media:new Map(),notes:[]},files=new Map(),say=what=>out.notes.push(`${work.near}: ${what}`);
+    const put=(src,said)=>{files.set(src,text(said+'\n'));if(portable)files.set(src+'.js',text(carry(src,said)))};
+    const record=work.source?await recall(work,ask):null,source=await filesOf(work,record,say,ask);
     const html=await render(work,source,out,{album:dir==='photo-essays',open:first,record}),list=[];
-    if(work.source)out.kept.push([work,source,work.quotes||new Map()]);
     if(source.length){
-      for(const f of source)texts.set(decodeURIComponent(f.href),f.text);
       list.push(`<nav class="files" aria-label="Files of ${escape(work.title)}"><ul>${source.map(f=>`<li><a href="${f.href}" data-lines="${f.lines}">${escape(f.name)}</a></li>`).join('')}</ul></nav>`);
-      out.notes.push(`${work.near}: ${source.length>1?`${source.length} files of source go with it, from ${source[0].name} to ${source.at(-1).name}. Anyone will be able to read them.`:`${source[0].name} goes with it. Anyone will be able to read it.`}`);
+      say(source.length>1?`${source.length} files of source go with it, from ${source[0].name} to ${source.at(-1).name}. Anyone will be able to read them.`:`${source[0].name} goes with it. Anyone will be able to read it.`);
     }
+    for(const [src,{kept,carried}] of out.media){
+      const id=path.basename(kept),type=TYPES[path.extname(src)];
+      files.set(src,copy(kept,id));
+      if(!portable||!carried)continue;
+      if((await stat(kept)).size>60e6)out.notes.push(`${src} is large. If dist is opened from a folder, the television will only show a glimpse of it.`);
+      else files.set(src+'.js',{id:hash(carry(src,`data:${type};base64,${id}`)),make:async to=>writeFile(to,carry(src,`data:${type};base64,${(await readFile(kept)).toString('base64')}`))});
+    }
+    for(const f of source)put(decodeURIComponent(f.href),f.text);
     const facts=[work.by&&`<span>${escape(work.by)}</span>`,work.date&&`<time datetime="${work.date}">${work.date.slice(0,4)}</time>`].filter(Boolean).join(' ');
     // A letter needs no title.
     const head=dir==='about'?[]:[`<header><h3>${escape(work.title)}</h3>${facts&&`<p>${facts}</p>`}</header>`];
     const open=more=>`<article id="${work.slug}"${work.aliases.length?` data-aliases="${work.aliases.join(' ')}"`:''}${work.density?` data-density="${work.density}"`:''}${more}>`;
-    const whole=more=>[open(more),...head,...(dir==='audiovisual'?pieces(html):html),...list,'</article>'].join('\n');
-    if(dir==='about')return {whole:whole(''),brief:whole('')};
+    const all=more=>[open(more),...head,...(dir==='audiovisual'?pieces(html):html),...list,'</article>'].join('\n'),whole=all('');
+    const made=more=>({whole,...more,notes:out.notes,files,keep:work.source&&(()=>remember(work,source,work.quotes||new Map()))});
+    if(dir==='about')return made({brief:whole});
     // What the contents of the album say about an essay.
     const {cover}=work,pictures=html.filter(b=>b.startsWith('<figure')).flatMap(b=>b.match(/<img /g)||[]).length,at=`${work.slug}/${index}`;
     const about=dir!=='photo-essays'?'':` data-pictures="${pictures}"`+(cover?` data-cover="${cover.src}" data-shape="${cover.shape}"`:'');
-    texts.set(work.slug+'/index.html',plain(escape(work.title),'#'+work.slug,`<section>\n${whole('')}\n</section>`));
-    return {whole:whole(''),brief:first?whole(about):[open(`${about} data-from="${at}"`),`<header><h3><a href="${at}">${escape(work.title)}</a></h3>${facts&&`<p>${facts}</p>`}</header>`,'</article>'].join('\n'),left:!first};
+    put(work.slug+'/index.html',plain(escape(work.title),'#'+work.slug,`<section>\n${whole}\n</section>`));
+    return made({brief:first?all(about):[open(`${about} data-from="${at}"`),`<header><h3><a href="${at}">${escape(work.title)}</a></h3>${facts&&`<p>${facts}</p>`}</header>`,'</article>'].join('\n'),left:!first});
   }
-  const css=readFile(path.join(SITE,'style.css'),'utf8').then(text=>esbuild.transform(text,{loader:'css',minify:true,charset:'utf8'}));
   const everything=await Promise.all(KINDS.map(entries)),old=new Map(),kinds=KINDS.map(k=>k.dir).join(', ').replace(/, (?=\S+$)/,' and ');
   // Without a word it would look as if it had been published.
   for(const f of await readdir(content,{withFileTypes:true}).catch(()=>[]))if(!/^[._]/.test(f.name)&&!KINDS.some(k=>k.dir===f.name)){
     const inside=f.isDirectory()?(await readdir(path.join(content,f.name),{recursive:true})).filter(n=>MD.test(n)&&n.split(path.sep).length<3):[f.name];
-    if(inside.some(n=>MD.test(n)))out.notes.push(`${near(path.join(content,f.name))} is left out, because it is in none of ${kinds}.`);
+    if(inside.some(n=>MD.test(n)))notes.push(`${near(path.join(content,f.name))} is left out, because it is in none of ${kinds}.`);
   }
-  if(!everything.flat().length&&!problems.length)problems.push(`${near(content)}\n    There is nothing in it to make a website of. Writing goes in the folders ${kinds}.${out.notes.map(n=>' '+n).join('')}`);
+  if(!everything.flat().length&&!problems.length)problems.push(`${near(content)}\n    There is nothing in it to make a website of. Writing goes in the folders ${kinds}.${notes.map(n=>' '+n).join('')}`);
   for(const work of everything.flat())names.set(work.slug,work.slug);
   for(const [i,works] of everything.entries())for(const work of works)for(const name of new Set(work.aliases)){
     if(name===work.slug)continue;
@@ -112,45 +133,65 @@ export async function build({content=CONTENT,dist=DIST,portable=true}={}){
     else if(names.has(name)||kept.has(name))work.complain(`cannot also be called ${name}, because ${kept.has(name)?'that is part of the website':'something else is'}.`,'aliases');
     else{names.set(name,work.slug);old.set(name,{work,to:i===3?`${index}#${work.slug}`:`${work.slug}/${index}`})}
   }
-  const [style,code,...sections]=await Promise.all([css,script(),...KINDS.map(async(kind,i)=>{
-    const works=everything[i];
-    if(!works.length)return;
-    const made=await Promise.all(works.map((w,j)=>article(w,kind.dir,j===0))),section=how=>`<section data-thing="${i}">\n<h2>${kind.name}</h2>\n${made.map(m=>m[how]).join('\n')}\n</section>`;
-    return {brief:section('brief'),whole:section('whole'),left:made.some(m=>m.left)};
-  })]);
-  if(problems.length)throw Object.assign(Error([...new Set(problems)].join('\n')),{expected:true});
-
-  const there=sections.filter(Boolean),some=there.some(s=>s.left),landing=await readFile(path.join(SITE,'index.html'),'utf8');
-  const page=landing.replace('<!-- works -->',()=>there.map(s=>s.brief).join('\n')+(some?`\n<footer><a href="all/${index}">Everything on one page</a></footer>`:''));
-  // Whatever had a page the last time and has none now was renamed or taken away.
-  const here=new Set([...texts.keys()].map(f=>f.split('/')[0]));
-  for(const f of await readdir(dist,{withFileTypes:true}).catch(()=>[]))if(f.isDirectory()&&!kept.has(f.name)&&!here.has(f.name)&&!old.has(f.name)&&await stat(path.join(dist,f.name,'index.html')).catch(()=>null))
-    out.notes.push(`There is no ${f.name} any more, so links to it lead nowhere. If it has another name now, write this at the top of it: aliases: ${f.name}`);
-  // It is all made beside what there was, which is not touched until everything has worked.
-  const making=path.join(path.dirname(dist),'.dist-'+process.pid);
-  await rm(making,{recursive:true,force:true});
-  try{await write(making)}catch(error){await rm(making,{recursive:true,force:true});throw error}
-  await rm(dist,{recursive:true,force:true});
-  await rename(making,dist);
-  const asked=new Map();
-  await Promise.all(out.kept.map(k=>remember(...k,asked).catch(error=>out.notes.push(`${k[0].near}: what it shows of its program could not be kept beside it: ${error.message}`))));
-  return out.notes;
-
-  async function write(dist){
-    const generated=new Set(['js','index.html','page.html','style.css']);
-    await cp(SITE,dist,{recursive:true,filter:from=>!generated.has(path.relative(SITE,from))&&!/^\.|\.md$/.test(path.basename(from))});
-    await Promise.all([writeFile(path.join(dist,'index.html'),page),writeFile(path.join(dist,'site.js'),code),writeFile(path.join(dist,'style.css'),style.code)]);
-    const put=async(src,f)=>{const to=path.join(dist,src);await mkdir(path.dirname(to),{recursive:true});await f(to)};
-    if(some)await put('all/index.html',to=>writeFile(to,plain(landing.match(/<title>(.*)<\/title>/)[1],'./'+index,there.map(s=>s.whole).join('\n'))));
-    // An address that was given out once goes on to where the piece is now.
-    for(const [name,{work,to}] of old)await put(name+'/index.html',f=>writeFile(f,`<!doctype html>\n<html lang="en">\n<meta charset="utf-8">\n<title>${escape(work.title)}</title>\n<link rel="canonical" href="../${to}">\n<meta http-equiv="refresh" content="0; url=../${to}">\n<a href="../${to}">${escape(work.title)}</a>\n</html>\n`));
-    // The same again inside a script, for when the page is opened from a folder.
-    const carry=(to,src,data)=>writeFile(to+'.js',`carry(${JSON.stringify(src)},${JSON.stringify(data)})`);
-    await Promise.all([...[...out.media].map(([src,{kept,carried}])=>put(src,async to=>{
-      await copyFile(kept,to);
-      if(!portable||!carried)return;
-      if((await stat(kept)).size>60e6)out.notes.push(`${src} is large. If dist is opened from a folder, the television will only show a glimpse of it.`);
-      else await carry(to,src,`data:${TYPES[path.extname(src)]};base64,${(await readFile(kept)).toString('base64')}`);
-    })),...[...texts].map(([src,text])=>put(src,async to=>{await writeFile(to,text+'\n');if(portable)await carry(to,src,text)}))]);
+  const programs=everything.flat().filter(w=>w.source),listing=listed(programs.map(rootOf)),before=await last(dist),now=new Map();
+  // It is waited for further on, unless something else goes wrong first.
+  listing.catch(()=>{});
+  // Everything that can be asked while something is made.
+  const ask={file:sign,link:file=>sign(file,lstatSync),folder:signAll,name:name=>names.get(name)||names.get(slugged(name)),program:null};
+  // What is called this, as it was left the last time, or else made again.
+  async function step(name,key,make){
+    let one=before.same(name,key,ask);
+    if(!one){
+      const {asked,...asks}=asking(ask),{files,...made}=await make(asks);
+      one={...made,key,files,asked};
+    }
+    now.set(name,one);
+    return one;
   }
+  const [,,,...sections]=await Promise.all([
+    step('/style',HOW,async ask=>{
+      const file=path.join(SITE,'style.css');
+      ask.file(file);
+      return {files:new Map([['style.css',text((await esbuild.transform(await readFile(file,'utf8'),{loader:'css',minify:true,charset:'utf8'})).code)]])};
+    }),
+    step('/script',HOW,async ask=>{ask.folder(path.join(SITE,'js'));return {files:new Map([['site.js',text(await script())]])}}),
+    // The fonts, and whatever else is there as it is.
+    step('/rest',HOW,async ask=>{
+      ask.folder(SITE);
+      const rest=filesIn(SITE).filter(f=>!/^(js[\\/]|(index\.html|page\.html|style\.css)$)/.test(f)&&!f.split(path.sep).some(n=>/^\.|\.md$/.test(n)));
+      return {files:new Map(await Promise.all(rest.map(async f=>[f.split(path.sep).join('/'),copy(path.join(SITE,f),await within(path.join(SITE,f)))])))};
+    }),
+    ...KINDS.map(async(kind,i)=>{
+      const works=everything[i];
+      if(!works.length)return;
+      // The others can be looked at while git is still busy.
+      if(works.some(w=>w.source))ask.program=await listing;
+      const made=await Promise.all(works.map((w,j)=>step(w.slug,hash(HOW,frame,portable,w.file,w.own,w.text,j===0),ask=>article(w,kind.dir,j===0,ask))));
+      const section=how=>`<section data-thing="${i}">\n<h2>${kind.name}</h2>\n${made.map(m=>m[how]).join('\n')}\n</section>`;
+      return {brief:section('brief'),whole:section('whole'),left:made.some(m=>m.left)};
+    })
+  ]);
+  if(problems.length)throw Object.assign(Error([...new Set(problems)].sort((a,b)=>a.localeCompare(b,'en',{numeric:true})).join('\n')),{expected:true});
+
+  // Every file there is to be in dist. Those of a piece that was left alone are there.
+  const wanted=new Map([...now.values()].flatMap(one=>one.files?[...one.files]:one.outs.map(([to,id])=>[to,{id}])));
+  const there=sections.filter(Boolean),some=there.some(s=>s.left),landing=await readFile(path.join(SITE,'index.html'),'utf8');
+  if(some)wanted.set('all/index.html',text(plain(landing.match(/<title>(.*)<\/title>/)[1],'./'+index,there.map(s=>s.whole).join('\n'))));
+  // An address that was given out once goes on to where the piece is now.
+  for(const [name,{work,to}] of old)wanted.set(name+'/index.html',text(`<!doctype html>\n<html lang="en">\n<meta charset="utf-8">\n<title>${escape(work.title)}</title>\n<link rel="canonical" href="../${to}">\n<meta http-equiv="refresh" content="0; url=../${to}">\n<a href="../${to}">${escape(work.title)}</a>\n</html>\n`));
+  wanted.set('index.html',text(landing.replace('<!-- works -->',()=>there.map(s=>s.brief).join('\n')+(some?`\n<footer><a href="all/${index}">Everything on one page</a></footer>`:''))));
+  for(const work of everything.flat())notes.push(...now.get(work.slug).notes);
+  // Whatever had a page the last time and has none now was renamed or taken away.
+  const here=new Set([...wanted.keys()].map(f=>f.split('/')[0]));
+  for(const f of await readdir(dist,{withFileTypes:true}).catch(()=>[]))if(f.isDirectory()&&!kept.has(f.name)&&!here.has(f.name)&&await stat(path.join(dist,f.name,'index.html')).catch(()=>null))
+    notes.push(`There is no ${f.name} any more, so links to it lead nowhere. If it has another name now, write this at the top of it: aliases: ${f.name}`);
+  const made=[...now].filter(([,one])=>one.files);
+  Object.assign(did,{pieces:everything.flat().length,made:made.map(([name])=>name).filter(n=>!n.startsWith('/')),programs:programs.map(w=>({root:rootOf(w),files:w.files})),...await before.put(wanted)});
+  for(const [name,one] of made){
+    if(one.keep)await one.keep().catch(error=>{notes.push(`${taken.get(name)&&near(taken.get(name))}: what it shows of its program could not be kept beside it: ${error.message}`);now.delete(name)});
+    const {keep,files,asked,...rest}=one;
+    if(now.has(name))now.set(name,{...rest,asked:asked(),outs:[...files].map(([to,{id}])=>[to,id])});
+  }
+  if(made.length||did.wrote.length||did.gone.length)await before.keep(now);
+  return notes;
 }

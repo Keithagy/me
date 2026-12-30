@@ -196,8 +196,11 @@ test('the top of the roll is not the beginning while there is more to come befor
   assert.deepEqual(s.errors,[]);await s.done();
 });
 test('after the last piece comes the first again, however far off it is',async()=>{
-  const s=await site.open({hash:'#drift'}),{page}=s,gate=await hold(page,'swell','tone');
-  await s.run();assert.equal((await set(page)).name,'drift');
+  // Those in between are kept back before anyone goes there, or they may have come already.
+  const s=await site.open({at:'landing'}),{page}=s;
+  await hold(page,'swell','tone');
+  await page.evaluate(()=>{location.hash='#drift'});await arrived(page,'drift');await s.run();await s.run();
+  assert.equal((await set(page)).name,'drift');
   await page.keyboard.press('ArrowRight');await s.run();
   assert.equal((await s.now()).hash,'#lines');
   assert.deepEqual(s.errors,[]);await s.done();

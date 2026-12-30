@@ -1,7 +1,7 @@
 ---
 title: In passing
 date: 2026-12-30
-source: ../..
+source: ../../..
 files: build/*.js, site/index.html, site/style.css, site/js/**
 ---
 

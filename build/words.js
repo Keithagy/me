@@ -78,10 +78,11 @@ function closed(html,text,complain){
 
 // `work` is what `read` gave, with the file it came from, its `slug` and how to `complain`.
 // `source` is its files, if it is a program. What it mentions is put in `out`: `media`, by
-// the address it will have, and `notes` for whoever is writing. `out.find` knows every name
-// that a link can lead to. `record` is what was kept of its program (kept.js). An essay in
-// the `album` has its first picture made ready for the contents, as `work.cover`, and the
-// one the album is `open` at has prints of its first and last.
+// the address it will have, and `notes` for whoever is writing. `out.ask` is where it asks for
+// files, and what a name in a link leads to (last.js). `record` is what was kept of its
+// program (kept.js). An essay in the `album` has its first picture made ready for the
+// contents, as `work.cover`, and the one the album is `open` at has prints of its first and
+// last.
 export async function render(work,source,out,{album=false,open=false,record=null}={}){
   const html=[],complain=work.complain,note=what=>out.notes.push(`${work.near}: ${what}`);
   let tokens;
@@ -94,7 +95,7 @@ export async function render(work,source,out,{album=false,open=false,record=null
     if(href.startsWith('#')){
       let name=href.slice(1);
       try{name=decodeURI(name)}catch{}
-      const [,first,rest]=name.match(/^([^/:]*)([^]*)$/),to=out.find(first);
+      const [,first,rest]=name.match(/^([^/:]*)([^]*)$/),to=out.ask.name(first);
       if(to)return '#'+to+rest;
       note(`${href} leads nowhere, because there is no piece of that name.`);
     }else if(!href.trim())complain('A link leads nowhere. Put an address in it, or the name of a piece, like this: [words](#low-water).',work.body.match(/\]\(\s*\)/)?.[0]);
@@ -137,6 +138,7 @@ export async function render(work,source,out,{album=false,open=false,record=null
     const wanted=path.resolve(path.dirname(work.file),plain),dir=path.dirname(wanted),name=path.basename(wanted),wrong=what=>{complain(`${plain} ${what}`,plain)};
     if(/^[a-z]+:\/\//i.test(href))return wrong('is somewhere else. Save it next to this page and use its name.');
     // Asked of the folder, because a Mac does not mind the wrong capitals and most hosts do.
+    out.ask.file(dir);
     const beside=await readdir(dir).catch(()=>[]),same=n=>n.normalize('NFC'),found=[path.basename(href),name].map(wish=>beside.find(n=>same(n)===same(wish))).find(Boolean);
     if(!found){
       const meant=beside.find(n=>same(n).toLowerCase()===same(name).toLowerCase()),others=beside.filter(mediaOf);
@@ -144,6 +146,7 @@ export async function render(work,source,out,{album=false,open=false,record=null
     }
     const media=mediaOf(name);
     if(!media)return wrong('is not a kind of file this can show. Save it as a JPEG, PNG, MP4 or MP3.');
+    out.ask.file(path.join(dir,found));
     try{
       const {base,ending,also={},...about}=await media.make(path.join(dir,found)),kept=base+ending;
       let src=`works/${work.slug}/${short(slugged(path.parse(name).name))||'file'}`;
