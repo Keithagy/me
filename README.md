@@ -53,6 +53,8 @@ Add `--gpu` for a separate replay that measures GPU time. Where WebGL timer quer
 
 Run `pnpm run bench:scene --scroll --live --phone` to use the site's own animation loop. Omit `--phone` for the desktop view. Chrome first measures how often it offers animation frames on an empty page. After one warm-up trip, it scrolls out and back three times over 12 seconds. The report counts animation callbacks and frames submitted to WebGL, with median, 95th and 99th percentile gaps. The late counts allow 0.5 ms of clock jitter beyond 8.33 ms at 120 Hz and 16.67 ms at 60 Hz. These timings don't measure when frames appear on the display. An empty page running at 60 Hz can't establish whether the scene sustains 120 Hz.
 
+To check the picture as well as the timing, run `node test/compare-scene.ts path/to/earlier/dist` after building. Chrome uses the earlier site's pages and assets for both renderers, freezes the clocks, then compares every RGBA value in 12 frames at each of four window sizes. The command fails on a changed pixel, resolution or multisampling setting. It needs a photo essay to open. Add `--phone` to run only the 390 × 844 view.
+
 ## Adding something
 
 Every piece of work is one folder, in the folder of its kind. The writing is `index.md`, and whatever it uses lies beside it: pictures, films, recordings, or the files of a program in `source`.

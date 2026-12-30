@@ -21,6 +21,8 @@ import sea from './shaders/sea.glsl';
 import brew from './shaders/brew.glsl';
 import slopes from './shaders/slopes.glsl';
 import measure from './shaders/measure.glsl';
+import waterMarks from './shaders/water-marks.glsl';
+import prepare from './shaders/prepare.glsl';
 import print from './shaders/print.glsl';
 import bend from './shaders/bend.glsl';
 import thingVert from './shaders/thing.vert.glsl';
@@ -38,7 +40,7 @@ import type { Body } from '../world/body.ts';
 import type { plant } from '../world/reeds.ts';
 
 type Plants = ReturnType<typeof plant>;
-type WaterAreas = { wide: Rect | null; close: Rect | null };
+type WaterAreas = { wide: Rect | null; close: Rect | null; marks: Rect };
 interface Frame {
   cam: Camera;
   stood: Camera;
@@ -107,7 +109,9 @@ export function Scene(gl: WebGL2RenderingContext) {
     sky: g.program(write_(skyFrag)),
     env: g.program(write_(envFrag)),
     brew: g.program(write_(view, marks, chart, sea, brew)),
-    print: g.program(write_(view, marks, chart, print)),
+    prepare: g.program(write_(view, marks, chart, waterMarks, prepare)),
+    walk: g.program(write_('#define PREPARED', view, marks, chart, waterMarks, print)),
+    print: g.program(write_(view, marks, chart, waterMarks, print)),
     seen: g.program(write_(view, bend, thingFrag), thing),
     drawn: g.program(write_('#define DRAWN', view, bend, thingFrag), thing),
     reeds: g.program(write_(reedFrag), write_(view, reedVert)),
@@ -194,6 +198,12 @@ export function Scene(gl: WebGL2RenderingContext) {
       first = Math.floor(rows * 0.66);
     wide = { pad, corner: [-pad, first, 1, 1] };
     page('wide', cols + 2 * pad, more - first);
+    // Bilinear samples and mark averages need full precision between passes.
+    targets.marks?.drop();
+    const fields = ['markPaint', 'markPenSheet'];
+    for (const name of fields)
+      texture(name, { format: 'RGBA32F', w: cols + 2 * pad, h: more - first, smooth: false });
+    targets.marks = target(fields);
     // Two readings per row, with another page of water below the landing view.
     targets.measure?.drop();
     for (const name of ['scale', 'split'])
@@ -300,9 +310,18 @@ export function Scene(gl: WebGL2RenderingContext) {
       advance = eye[2] - HOME[2];
     const forward = ahead[2] - T * Math.abs(over[2]);
     if (forward <= 0 || advance < 0 || eye[0] !== 0 || eye[1] !== 1) return null;
-    // The chart's horizontal scale is (D-advance)/Zh. Its maximum is at
-    // the join of the two parts of the chart or at the horizon.
-    const half = (0.5 * cols * Math.max((Db - advance) / Zb, 1 / cos)) / forward;
+    // How far either side can reach, starting at a given row of the chart.
+    function halfWidth(row: number) {
+      // Looking up, bound (D-advance)/Zh at the join and the horizon.
+      if (ahead[1] > 0) return (0.5 * cols * Math.max((Db - advance) / Zb, 1 / cos)) / forward;
+      // Looking down, the grazing clamp only increases camera depth Z.
+      // At the edge of the picture the horizontal scale is at most Z/Zh.
+      // Bound Z by the deepest trough. Since D <= (Zh+sin)/cos, the
+      // result is linear in 1/Zh, which grows with the row up to the join.
+      const k = ahead[2] * (sin / cos - advance) - 1.1 * ahead[1];
+      const inverse = k < 0 ? clamp(((row / rows - HORIZON) * cos) / FOCAL, 0, 1 / Zb) : 1 / Zb;
+      return 0.5 * cols * (ahead[2] / cos + k * inverse);
+    }
     // Bound the nearest intersection with a crest (.09 in Pond, rounded
     // outwards). Include the grazing ray clamp in print.glsl's normalised look.
     const down = Math.max(T * over[1] - ahead[1], 0.0035 * Math.hypot(1, T, (T * cols) / rows));
@@ -313,15 +332,16 @@ export function Scene(gl: WebGL2RenderingContext) {
     // Further away W <= 6.8/sqrt(2.5). In both cases W/m and max(1,W/2.1)/m²
     // round up to at most 8 and 4. Even with toneOver, a mark reaches less
     // than one full span from the pixel that reads it.
-    const left = cols / 2 - half - 8,
-      right = cols / 2 + half + 8,
-      top = rows * HORIZON - 4,
-      bottom = last + 4;
+    const span = 8,
+      depth = 4,
+      half = halfWidth(0) + span,
+      top = rows * HORIZON - depth,
+      bottom = last + depth;
     // Include one texel for linear filtering and keep the edge texel when
     // a lookup outside the sheet is clamped to its border.
-    function area({ w, h }: Target, [x, y, dx, dy]: number[], end: number): Rect {
-      const l = clamp(Math.floor((left - x) / dx) - 1, 0, w - 1),
-        r = clamp(Math.ceil((right - x) / dx) + 1, 1, w),
+    function area({ w, h }: Target, [x, y, dx, dy]: number[], end: number, reach: number): Rect {
+      const l = clamp(Math.floor((cols / 2 - reach - x) / dx) - 1, 0, w - 1),
+        r = clamp(Math.ceil((cols / 2 + reach - x) / dx) + 1, 1, w),
         t = clamp(Math.floor((top - y) / dy) - 1, 0, h - 1),
         b = clamp(Math.ceil((end - y) / dy) + 1, 1, h);
       return [l, t, r - l, b - t];
@@ -331,11 +351,20 @@ export function Scene(gl: WebGL2RenderingContext) {
     // can still need the wide sheet.
     const [x, y, dx, dy] = finer,
       { w, h } = targets.close;
-    const across = dx > 0 && left > x + dx && right < x + (w - 1) * dx;
+    const across = dx > 0 && cols / 2 - half > x + dx && cols / 2 + half < x + (w - 1) * dx;
     const end = across && bottom < y + (h - 1) * dy ? Math.min(bottom, y + dy) : bottom;
+    // The mark sheet is indexed in whole chart cells. For a view that can't
+    // fit it, take the original direct path, just as we do during a passage.
+    const left = Math.floor(cols / 2 - half),
+      first = Math.floor(top),
+      width = Math.ceil(cols / 2 + half) - left + 1,
+      height = Math.ceil(bottom) - first + 1;
+    if (width > targets.marks.w || height > targets.marks.h || first < 0) return null;
     return {
-      wide: end < top ? null : area(targets.wide, wide.corner, end),
-      close: dx ? area(targets.close, finer, bottom) : null,
+      marks: [left, first, width, height],
+      wide: end < top ? null : area(targets.wide, wide.corner, end, half),
+      // A pixel above the first usable row by a full mark cannot reach this sheet.
+      close: dx ? area(targets.close, finer, bottom, halfWidth(y + dy - depth) + span) : null,
     };
   }
 
@@ -439,12 +468,17 @@ export function Scene(gl: WebGL2RenderingContext) {
     // Waves move within a sheet. Only a new view changes its position or mark sizes.
     const same = (a: Camera, b: Camera) => a.pitch === b.pitch && a.eye.every((v, i) => v === b.eye[i]);
     if (!measured || !same(measured.cam, cam) || !same(measured.stood, stood)) {
+      detail = nearest(cam) || [0, 0, 0, 0];
+      const visible = same(cam, stood) ? visibleWater(cam, detail) : null;
       targets.measure.draw(() => {
+        if (visible) {
+          // One reading per half row, including the centre of a two-row mark.
+          const [, first, , height] = visible.marks;
+          gl.viewport(2 * first, 0, 2 * height + 1, 1);
+        }
         programs.measure.use(now);
         g.cover();
       });
-      detail = nearest(cam) || [0, 0, 0, 0];
-      const visible = same(cam, stood) ? visibleWater(cam, detail) : null;
       measured = { cam, stood, visible };
     }
     // Every patch of water, once.
@@ -462,6 +496,21 @@ export function Scene(gl: WebGL2RenderingContext) {
         g.cover();
       });
     }
+    // The camera moves over many pixels of one mark. Prepare its ink once
+    // after the light and waves have been refreshed for this frame.
+    const sheets = {
+      ...now,
+      wideAt: wide.corner,
+      closeAt: finer,
+      markOrigin: visible ? visible.marks.slice(0, 2) : [0, 0],
+    };
+    if (visible)
+      targets.marks.draw(() => {
+        const [, , width, height] = visible.marks;
+        gl.viewport(0, 0, width, height);
+        programs.prepare.use(sheets);
+        g.cover();
+      });
     // Then the page. First how far away the things are, so that nothing hidden is worked
     // out; then sky and water; then the things, through whatever water is over them; and
     // last the reeds, which are hidden by any thing they stand behind.
@@ -476,7 +525,7 @@ export function Scene(gl: WebGL2RenderingContext) {
     gl.clear(gl.DEPTH_BUFFER_BIT);
     silent(() => cast(programs.seen, { only: 3, mirror: 1 }));
     gl.depthMask(false);
-    programs.print.use({ ...now, wideAt: wide.corner, closeAt: finer });
+    (visible ? programs.walk : programs.print).use(sheets);
     g.cover();
     // The dry parts already wrote their depth. Only a nearer surface can change it.
     gl.depthMask(true);

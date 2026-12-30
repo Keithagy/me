@@ -26,6 +26,7 @@ The plain page keeps the full pictures. [page.ts](js/pages/page.ts) makes copies
 | [draw/scene.ts](js/draw/scene.ts) | Draws one moment of it, pass by pass |
 | [draw/shaders](js/draw/shaders) | `sky`, `sea`, `print` (sky and water, in marks), `thing`, `reed` and `fly` |
 | [measure.glsl](js/draw/shaders/measure.glsl) | How large a mark is at each distance and where it can split |
+| [prepare.glsl](js/draw/shaders/prepare.glsl), [water-marks.glsl](js/draw/shaders/water-marks.glsl) | The ink of each original mark and how much of it remains |
 | [slopes.glsl](js/draw/shaders/slopes.glsl) | How steeply the water tilts under a mark or a floating thing |
 | [draw/marks.ts](js/draw/marks.ts) | The eight marks everything is printed with |
 | [draw/prints.ts](js/draw/prints.ts) | What is on the things: prints of pages, photographs, the television |
@@ -55,6 +56,8 @@ On touch screens the camera follows the scroll independently of the water and th
 The [waves](js/world/waves.as) and [birds](js/world/birds.as) use WebAssembly when available. The same calculations in TypeScript serve as a fallback. The tests compare all the fields of both versions, including the shadows and the speed of the water. When the clock is held for tests or measurements, both calculations finish before the frame is drawn.
 
 On the walk, each sheet of water only needs drawing where the camera can sample it. Where the finer sheet fills the view, the wider one can stop at its edge. `visibleWater` in [scene.ts](js/draw/scene.ts) allows for wave crests, the span of a whole mark and the texture filter. The size, spacing and positions of the samples stay the same.
+
+Along the walk, the original marks still have their places on the landing grid. Every frame, one cell of each mark takes its colour, angle, weight and sign from the water. The other cells only keep how much the mark has faded, so a new mark can look that up at its centre. The print reads these values at full precision. Beyond the sides of the grid the pattern turns back on itself, so those cells keep separate entries. When the camera leaves the walk the print takes its readings directly from the water.
 
 Because the camera always faces the far bank, the distance used to size a mark is the same across a row. The card measures each half row once for the current view. Near a split, each mark still has its own threshold. Elsewhere an entire row can skip looking for new marks. Two neighbouring weights share one texture lookup, so a mark keeps both its angle and its weight between steps of the printed sheet.
 
