@@ -1,4 +1,4 @@
-# Builds the whole website on every push to main and puts it on GitHub Pages.
+# A merge updates main, including a squash or rebase. Publish once on that update.
 name: Publish
 on:
   push:
@@ -8,16 +8,19 @@ on:
 permissions:
   contents: read
 
-# One at a time, and one that has begun is let finish.
+# Keep pending publications when several merges land close together.
 concurrency:
   group: publish
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - name: Check out the commit that triggered this publication
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
       - uses: actions/setup-node@v7
         with:
           node-version: 24

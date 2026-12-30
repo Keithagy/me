@@ -19,7 +19,7 @@ Films and recordings need [ffmpeg](https://ffmpeg.org). On a Mac, run `brew inst
 
 ## Publishing
 
-Every push to `main` builds the website and puts it on GitHub Pages, as [publish.yml](.github/workflows/publish.yml) says. If something is wrong with the writing the build stops, and what was there before stays up. The pictures, films and recordings are kept from one time to the next, so only new ones are made ready.
+Every merge or direct push to `main` on GitHub publishes the website to GitHub Pages through [publish.yml](.github/workflows/publish.yml). If you merge locally, push `main` to publish. When several changes arrive close together, they queue up and each build uses the commit that triggered it. If something is wrong with the writing the build stops, and what was there before stays up. The pictures, films and recordings are kept from one time to the next, so only new ones are made ready.
 
 ## Measuring the site
 
