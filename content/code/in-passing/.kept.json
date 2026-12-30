@@ -11,7 +11,7 @@
   },
   "site/js/draw/shaders/thing.frag.glsl \"vec3 cel(\"": {
    "name": "site/js/draw/shaders/thing.frag.glsl",
-   "line": 64,
+   "line": 66,
    "text": [
     "vec3 cel(vec3 a,vec3 n,vec3 P,bool dry){",
     "  vec3 shade=hours(vec3(.44,.355,.475),vec3(.56,.58,.67),vec3(.25,.275,.46)),sky_=hours(vec3(.80,.575,.545),vec3(.92,.89,.88),vec3(.345,.375,.545));",

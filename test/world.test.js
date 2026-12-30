@@ -24,8 +24,7 @@ function place(w,h,at=LENGTH){
 const each=f=>{for(const [w,h] of WINDOWS)f(place(w,h),`${w} × ${h}`)};
 const settle=({step},seconds)=>{for(let i=0;i<seconds*60;i++)step()};
 
-// Every corner of a thing's own surfaces. The pages of the album are only curved as they
-// are drawn, and never rise higher than its rings.
+// Every corner of a thing's own surfaces. The album's curved paper is tested below.
 const stride=VERTEX.reduce((a,b)=>a+b),curved=[PART.PAGES,PART.LEAVES,PART.TURNING];
 const surfaces=THINGS.map(t=>{const {data}=t.shape();return Array.from({length:data.length/stride},(_,i)=>data.slice(i*stride,(i+1)*stride)).filter(v=>!curved.includes(v[16])).map(v=>v.slice(0,3))});
 test('nothing stands in front of the far bank',()=>each(({journey,bodies,land,afloat},size)=>{

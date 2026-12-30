@@ -32,12 +32,13 @@ ${paragraphs(4,90)}
 ${paragraphs(3,80)}
 
 ![One](tall.jpg)
-![Two](wide.jpg)
-**Two together.**
+![Two](portrait.jpg)
+![Three](wide.jpg)
+**Three together.**
 
 ${paragraphs(6,90)}
 `);
-  await Promise.all([picture(path.join(essay,'boats at dusk.jpg'),900,600,20),picture(path.join(essay,'wide.jpg'),1600,500,200),picture(path.join(essay,'tall.jpg'),500,900,120)]);
+  await Promise.all([picture(path.join(essay,'boats at dusk.jpg'),900,600,20),picture(path.join(essay,'wide.jpg'),1600,500,200),picture(path.join(essay,'tall.jpg'),500,900,120),picture(path.join(essay,'portrait.jpg'),640,860,330)]);
   const second=await put('photo-essays/second/index.md',`---\ntitle: Second\ndate: 2019-05-05\n---\n![Only one](one.jpg)\n\n${paragraphs(2,60)}\n`);
   await picture(path.join(second,'one.jpg'),800,800,300);
   const third=await put('photo-essays/third/index.md',`---\ntitle: Third\ndate: 2018-05-05\n---\n![Only one](one.jpg)\n\n${paragraphs(9,90)}\n`);

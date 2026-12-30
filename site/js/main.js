@@ -85,6 +85,7 @@ function uncover(i){
   over=i;
   if(i<0)return;
   const {el,live}=holds[i],{scale,rect}=journey.face(i),was=afloat.faces[i];
+  if(i===ALBUM)el.classList.toggle('closer',!!journey.closer);
   el.style.transform=journey.closer?`translate(${rect[0]-was.rect[0]}px,${rect[1]-was.rect[1]}px) scale(${scale/was.scale})`:'';
   since=performance.now();
   el.classList.add('shown');el.inert=false;live?.(true);
@@ -183,8 +184,8 @@ function render(){
     b.close=Z<.03?0:smooth(.44,.88,view.focal*h*b.size/scale/Z)*smooth(.2,.9,near[i]);
     b.covered=over===i&&i!==TELEVISION&&!journey.closer&&performance.now()-since>300;
   });
-  const idle=!passage&&!journey.closer&&frames%4===0&&journey.still&&bodies.every(b=>Math.abs(b.vy)<.02);
-  const {turning=false,open=[-1,-1,-1,-1],flat_=[0,0,0,0],bend=0}=site.ready&&album?.look(idle,journey.at>0)||{};
+  const idle=!passage&&!journey.closer&&frames%4===0&&journey.still&&(here===ALBUM||bodies.every(b=>Math.abs(b.vy)<.02));
+  const {turning=false,open=[-1,-1,-1,-1],flat_=[0,0,0,0],bend=0,curl=0,crease=1}=site.ready&&album?.look(idle,journey.at>0)||{};
   bodies[ALBUM].turning=turning;
   const awake=set?.look({visible:walked>0||bodies[TELEVISION].murk,close:here===TELEVISION&&(!passage||passage.t>passage.long*.5),near:bodies[TELEVISION].close,reading:near[TELEVISION],time:clock})||0;
   // The two screens light what is in front of them.
@@ -194,7 +195,7 @@ function render(){
   for(const i of [ALBUM,BRIEFCASE])if(here===i)holds[i].el.style.filter=`brightness(${(1-.30*shot.night).toFixed(3)})`;
   scene.draw({
     cam:view,stood:journey.stood,shot,clock,pond:afloat.pond,bodies,width:w,height:h,rim:RIM,
-    moving:journey.speed.map(v=>v/75),open,flat_,leaf:[bend,near[ALBUM],things[ALBUM].deep],awake,
+    moving:journey.speed.map(v=>v/75),open,flat_,leaf:[bend,near[ALBUM],things[ALBUM].deep,curl],crease,awake,
     desk:site.narrow?[0,TUBE[1]-half,min(TUBE[0],w/2/scale),half]:[0,0,...TUBE],
     letter:[...things[BRIEFCASE].letter,holds[BRIEFCASE]?.round||0],ajar:afloat.ajar(near),
     lights:lamps.map(l=>l.at),facing:lamps.map(l=>l.facing),

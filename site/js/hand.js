@@ -39,7 +39,8 @@ export function Hand(stage,site){
   stage.addEventListener('click',e=>{
     if(!site.ready||e.target.closest('button'))return;
     const {clientX:x,clientY:y}=e,k=knob(x,y),i=pick(x,y,e.pointerType==='mouse'?2:9);
-    if(k===0)set.channel(1);
+    if(i===ALBUM&&journey.here===i&&!moving()&&!album.still)pressPage(x);
+    else if(k===0)set.channel(1);
     else if(k===1)set.listen();
     else if(i>=0&&i!==journey.here)site.visit(i);
     else if(front()&&away(i))site.leave();
@@ -65,12 +66,15 @@ export function Hand(stage,site){
   }
 
   // ---- Pressing a page turns it, and pressing a picture brings it closer
+  function pressPage(x){
+    const {left,width}=album.el.getBoundingClientRect();
+    album.step(x-left<width/2?-1:1);
+  }
   album?.el.addEventListener('click',e=>{
     if(moving()||e.target.closest('a')||selecting())return;
     const picture=!journey.closer&&e.target.closest('.hung img');
     if(journey.closer||picture)return site.lean(picture||null);
-    const {left,width}=album.el.getBoundingClientRect();
-    album.step(e.clientX-left<width*(site.narrow?.3:.5)?-1:1);
+    pressPage(e.clientX);
   });
   holds[BRIEFCASE]?.el.addEventListener('click',e=>{if(!moving()&&!e.target.closest('a')&&!selecting())holds[BRIEFCASE].step(1)});
 
@@ -104,7 +108,7 @@ export function Hand(stage,site){
   // puts it back.
   let touch=null;
   addEventListener('touchstart',e=>{
-    release();
+    release(true);
     const [{clientX:x,clientY:y}]=e.touches,on=!moving()&&!journey.closer&&e.touches.length===1&&e.target.closest?.('.held');
     touch=on&&held()&&!(held()===album&&!album.still)?{x,y,t:performance.now(),taken:false,top:beginning(e.target)}:null;
   },{passive:true});
@@ -120,13 +124,13 @@ export function Hand(stage,site){
       if(!touch.taken||page!==album){touch=null;return}
     }
     if(e.cancelable)e.preventDefault();
-    album.drag(dx,dy,journey.w);
+    album.drag(dx,dy);
   },{passive:false});
-  function release(){
-    if(touch?.taken)album.drop(performance.now()-touch.t<320);
+  function release(cancel){
+    if(touch?.taken)album.drop(performance.now()-touch.t<320,cancel);
     touch=null;
   }
-  addEventListener('touchend',release);addEventListener('touchcancel',release);
+  addEventListener('touchend',()=>release(false));addEventListener('touchcancel',()=>release(true));
 
   // ---- Keys
   addEventListener('keydown',e=>{

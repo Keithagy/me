@@ -55,8 +55,9 @@ a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.2em}
   /* Only as long as the walk to the water. */
   body{height:212svh}
   main{position:fixed;inset:0;height:100lvh;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
-  main>canvas,main::after{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-  main::after{content:"";background-image:var(--grain);opacity:.068;mix-blend-mode:overlay}
+  main>canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  /* One grain over both the printed album and the page laid on it. */
+  body::after{content:"";position:fixed;inset:0;z-index:2;pointer-events:none;background-image:var(--grain);opacity:.068;mix-blend-mode:overlay}
 }
 /* The floating things, for whoever comes to them by keyboard. */
 .thing{all:unset;position:absolute;pointer-events:none;visibility:hidden}
@@ -100,9 +101,14 @@ a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.2em}
 .was{position:fixed;z-index:5;inset:0;width:100%;height:100lvh;pointer-events:none;animation:gone .7s ease-in-out both}
 @keyframes gone{to{opacity:0}}
 
-/* The album. Every column is a page. */
+/* The album. On a portrait phone one column fills the whole opening. */
 .album{
-  background:linear-gradient(90deg,#e2d3b4 calc(50% - var(--gap,0px)/2),transparent 0 calc(50% + var(--gap,0px)/2),#e2d3b4 0);
+  z-index:1;background:#e2d3b4;
+  /* The same shallow crease as in the scene, absent when looking into a photograph. */
+  &:not(.closer)::after{
+    content:"";position:absolute;inset:0 47%;pointer-events:none;
+    background:linear-gradient(90deg,#0000,#0000000c 45%,#00000021 50%,#0000000c 55%,#0000);
+  }
   color:#2a221c;cursor:pointer;touch-action:pinch-zoom;user-select:text;-webkit-user-select:text;
   .away{visibility:hidden!important}
   .book{position:absolute;column-fill:auto;line-height:1.46;orphans:2;widows:2;text-wrap:pretty}
@@ -116,7 +122,6 @@ a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.2em}
   hr{margin:1.5em 0}
   .opening{height:100%;break-after:column;display:flex;flex-direction:column;justify-content:space-between;header{padding-bottom:0}p{max-width:30em}}
   .opening+.plate{break-before:auto}
-  .opening .plate{height:auto;break-before:auto;break-after:auto}
   .blank{display:block;height:100%;break-before:column}
   figure{break-inside:avoid;cursor:zoom-in}
   .plate{height:100%;break-before:column;break-after:column;display:flex;flex-direction:column;justify-content:center;gap:.75em}
@@ -125,6 +130,7 @@ a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.2em}
   .small .hung{align-items:flex-start}
   .full .hung{align-items:center}
   figcaption{font-size:.86em;line-height:1.38;color:#2a221cc0;max-width:36em;strong{font-weight:inherit;font-style:italic;color:#1b1512}}
+  .full figcaption{align-self:center;max-width:50em;text-align:center;text-wrap:balance}
   em{font-style:italic}
   .folio{position:absolute;font-size:.74em;line-height:1;color:#2a221c80;transform:translateX(-100%)}
   .contents{header{padding:6% 0 1.4em}
@@ -133,6 +139,29 @@ a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.2em}
       img{grid-column:1;grid-row:span 2;width:min(5.6em,calc(4.2em*var(--shape)));height:min(4.2em,calc(5.6em/var(--shape)));border:3px solid #f1e6cd;justify-self:end}
       b{font:italic 500 1.5em/1.1 Reed,Georgia,serif;align-self:end}>span{font-size:.86em;color:#2a221ca0;align-self:start}}
     &.few a{grid-template-columns:10em 1fr;column-gap:1.5em;padding:.9em 0;img{width:min(10em,calc(8em*var(--shape)));height:min(8em,calc(10em/var(--shape)));border-width:5px}b{font-size:1.8em}}
+  }
+  &.compact:not(.portrait){
+    .book{line-height:1.35}
+    header h3{font-size:2em}
+    .contents{column-fill:balance}
+    .contents a{display:flex;flex-direction:column;align-items:flex-start;gap:.35em;
+      b,span{align-self:auto}b{font-size:1.3em}
+      img{width:min(100%,calc(8em*var(--shape)));height:auto;aspect-ratio:var(--shape);align-self:center}}
+  }
+  &.portrait{
+    &::after{opacity:.25}
+    .book{line-height:1.4}
+    .folio{transform:translateX(-50%)}
+    .contents{
+      header{padding:8% 0 1.6em;text-align:center}
+      a,&.few a{grid-template-columns:5.4em 1fr;column-gap:1em;padding:1em 0;
+        b{font-size:1.4em}img{width:min(5.4em,calc(6em*var(--shape)));height:min(6em,calc(5.4em/var(--shape)));border-width:3px}}
+    }
+    header h3{font-size:2.2em}
+    .frontispiece{justify-content:center;header{padding:0 0 1em;text-align:center}header p{font-size:.84em;margin-top:.45em}}
+    .frontispiece .plate{height:auto;break-before:auto;break-after:auto}
+    .plate figcaption{text-align:center;text-wrap:balance;font-size:.86em;line-height:1.28}
+    .hung img{border-width:3px}
   }
 }
 

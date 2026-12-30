@@ -10,7 +10,7 @@ const {sin,cos,hypot,min,max,abs,PI}=Math;
 
 // What there is, by material, and its one flat colour. Those without one carry a picture.
 export const PAINT={
-  COVER:[.335,.205,.255],LEAVES:[.80,.74,.63],RING:[.70,.70,.74],PAGES:null,TURNING:null,
+  COVER:[.335,.205,.255],LEAVES:[.80,.74,.63],SPINE:[.245,.150,.190],PAGES:null,TURNING:null,
   CARD:[.86,.83,.79],PHOTO:null,
   METAL:[.52,.54,.61],DECK:[.52,.54,.61],BEZEL:[.13,.14,.18],SCREEN:null,
   CABINET:[.50,.315,.215],PANEL:[.30,.235,.22],SLATS:[.66,.52,.38],TRIM:[.62,.56,.50],DIAL:[.80,.72,.58],ANTENNA:[.46,.46,.52],GLASS:null,

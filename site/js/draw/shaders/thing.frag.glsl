@@ -2,7 +2,9 @@
 // with a clean edge between them, and there is a thin line along every edge. The light is
 // the scene's own. The sun or the moon is behind them, so what faces us is in shade, what
 // faces the sky is lit by the sky, and a bright line runs along the edges on that side.
-in vec3 vPlace,vNormal,vAlong,vAcross,vWorld;
+// A pixel straddling the fold must sample the page on its own side of the triangle.
+centroid in vec3 vPlace;
+in vec3 vNormal,vAlong,vAcross,vWorld;
 in vec2 vOn;
 flat in vec2 vSize;
 flat in float vPart,vKind;
@@ -40,7 +42,7 @@ vec3 page(int side,vec2 uv,float way){
   return mix(min(pow(c*(1.+.35*flat_[side]),vec3(1.+.3*flat_[side]))*1.05,vec3(1.)),c,close);
 }
 vec3 stuff(vec3 l,vec2 on,bool back){
-  if(is(PAGES)){vec2 uv=vec2((abs(l.x)-.278)/LEAF+.5,.5-l.z/leaf.z);return l.x>0.?page(1,uv,1.):page(0,vec2(1.-uv.x,uv.y),1.);}
+  if(is(PAGES)){vec2 uv=vec2(abs(l.x)/LEAF,.5-l.z/leaf.z);return l.x>0.?page(1,uv,1.):page(0,vec2(1.-uv.x,uv.y),1.);}
   if(is(TURNING)){vec2 uv=vec2(on.x/LEAF,1.-on.y/leaf.z);return back?page(3,vec2(1.-uv.x,uv.y),-1.):page(2,uv,1.);}
   if(is(PHOTO))return textureGrad(photos,vec3(.5+vec2(l.x,.016-l.z)/.152,layer),right_*vec2(1.,-1.)/.152,down_*vec2(1.,-1.)/.152).rgb*1.1;
   if(is(SCREEN)){
@@ -84,6 +86,7 @@ uniform int only;                 // 1 the look of it, 2 its outline, 3 its dist
 #else
 // How it is drawn.
 uniform float rim;                // how much of the edge of a written page is left to be drawn, in pixels of the page
+uniform float crease;             // gentler where the type runs across the fold
 uniform float pixel;              // the size of a pixel of the page, in pixels of the picture
 uniform bool covered;             // the page itself lies over its print
 float line(float d,float wide){return sat(wide*.5-abs(d)+.5);}
@@ -93,7 +96,7 @@ void main(){
   right_=dFdx(vOn);down_=dFdy(vOn);
   vec3 n=normalize(vNormal),dir=normalize(vWorld-vec3(eye.x,eye.y*mirror,eye.z));
   float turned=dot(n,dir),S=body.w;
-  bool back=turned>0.;
+  bool back=is(TURNING)?gl_FrontFacing==(mirror<0.):turned>0.;
   if(back&&!is(TURNING))discard;
 #ifndef DRAWN
   // For the second depth pass even the submerged parts hide what is behind them.
@@ -152,6 +155,23 @@ void main(){
     float gone=letter.x*1.05*sin(3.14159*letter.z),d=letter.z<.5&&is(NEXT)?gone-on.x:letter.z>=.5&&is(LETTER)?on.x+gone-letter.x:-1.;
     if(d>0.)o*=1.-.42*going*exp(-d/.011);
   }
+  // A shallow crease across uninterrupted paper, as on the readable spread.
+  if(is(PAGES)||is(TURNING)){
+    float fold=(is(PAGES)?abs(vPlace.x):on.x)/LEAF;
+    o*=1.-crease*(.05*sat(1.-fold/.06)+.08*sat(1.-fold/.006));
+  }
+  // Project the edge onto the page below along the line of sight, softening
+  // the shadow as it lifts.
+  float curl=abs(leaf.w);
+  if(is(TURNING)){
+    float steep=abs(dot(n,pose[0])),u=on.x/LEAF;
+    o*=1.-curl*(.05+.26*steep+.14*sq(1.-u)-.085*bell((u-.68)*4.));
+  }else if(is(PAGES)&&curl>0.){
+    vec2 edge=reach(vPlace.z);
+    vec3 ray=dir*pose;
+    float d=abs(vPlace.x+edge.y*ray.x/min(ray.y,-.1)-edge.x);
+    o*=1.-curl*(.30*exp(-d/(.008+.55*edge.y))+.13*exp(-abs(vPlace.x)/.105));
+  }
   // A few lines that belong to what it is: the leaves of the book, the slats in front of the
   // loudspeaker, the flap of an envelope, and the capped corners of the lid.
   if(is(LEAVES))drawn=.30*line((fract(on.y/size.y*5.)-.5)*size.y*.2*per.y,pen*.7)*ease(5.,10.,size.y*.2*per.y);
@@ -178,7 +198,7 @@ void main(){
   }
   if(vKind==HOOP)drawn=max(drawn,1.-smoothstep(pen*.6,pen*1.3,abs(turned)/max(fwidth(turned),1e-5)));
   if(is(ANTENNA))drawn=max(drawn,.8*(1.-smoothstep(0.,.35,sat(on.y/size.y))));
-  if(shown)drawn*=max(1.-ease(.5,1.,close),going);
+  if(shown)drawn*=max(1.-ease(.5,1.,close),is(TURNING)?.55*curl:going);
   o=mix(o,hours(vec3(.105,.062,.105),vec3(.075,.105,.135),vec3(.022,.034,.070)),drawn*.88);
   // Where the water touches it, it is dark.
   if(!dry&&n.y<.6){float w=-under*F*grid.y*grid.z/Z;o*=1.-.45*sat(1.-w/(5.*pixel))*step(0.,w);}

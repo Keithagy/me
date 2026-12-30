@@ -6,7 +6,8 @@ layout(location=4) in vec4 aPatch;
 layout(location=5) in vec2 aKind;
 uniform vec4 body;                // where it is, and how large
 uniform mat3 pose;
-out vec3 vPlace,vNormal,vAlong,vAcross,vWorld;
+centroid out vec3 vPlace;
+out vec3 vNormal,vAlong,vAcross,vWorld;
 out vec2 vOn;                     // where this is on its patch
 flat out vec2 vSize;              // how large the patch is
 flat out float vPart,vKind;
@@ -14,13 +15,12 @@ invariant gl_Position;
 
 void bend(float id,inout vec3 l,inout vec3 n,inout vec3 T,inout vec3 B,inout vec2 on,inout vec2 size){
   float deep=leaf.z,tall=deep/DEEP;
-  if(id==PAGES||id==TURNING||id==COVER||id==LEAVES){
+  if(id==PAGES||id==TURNING||id==COVER||id==SPINE||id==LEAVES){
     // An album is made to fit the window, so its pages can be taller or wider.
     l.z*=tall;
     vec2 k=id==PAGES||id==TURNING?vec2(1.,tall):mix(vec2(1.),vec2(tall),abs(vec2(T.z,B.z)));
     on*=k;size*=k;
   }
-  if(id==RING)l.z+=(tall-1.)*floor(l.z/.122+.5)*.122;
   if(id==PAGES||id==LEAVES){
     float h=arch(l);const float e=.004;
     if(id==PAGES){
@@ -29,10 +29,15 @@ void bend(float id,inout vec3 l,inout vec3 n,inout vec3 T,inout vec3 B,inout vec
     }else{on.y*=h;size.y=h;}
     l.y*=h;
   }else if(id==TURNING){
-    // It goes over low, in a curl, not up into your face.
-    float s=l.x,a=leaf.x,c=cos(a),m=sin(a),b=.085*m,t=clamp(s/.53,0.,1.)*3.14159,w=b*sin(t),dw=b*cos(t)*3.14159/.53;
-    l=vec3(s*c-w*m,PAGE+.004+(s*m+w*c)*.52,l.z);
-    T=normalize(vec3(c-dw*m,(m+dw*c)*.52,0.));B=vec3(0.,0.,1.);n=vec3(-T.y,T.x,0.);
+    // Keep the fold fixed and let the sheet bow towards the hand. Its two
+    // tangents give the light the same curve as the words and photographs.
+    float u=l.x/LEAF;
+    vec2 end=reach(l.z),bow=vec2(.29*leaf.w,.28*end.y);
+    l.xy=vec2(0.,PAGE+.00005)+u*(end+(1.-u)*bow);
+    l.z+=u*.27*end.y;
+    T=normalize(vec3(end+(1.-2.*u)*bow,.27*end.y));
+    B=vec3(LEAD*leaf.w*u/leaf.z,0.,1.);
+    n=normalize(cross(B,T));
   }else if(id==LETTER||id==NEXT){
     l.xz*=letter.xy;on*=letter.xy;size=letter.xy;
     if(id==LETTER&&letter.z>0.){

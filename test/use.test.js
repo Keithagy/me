@@ -51,6 +51,13 @@ visit('asked twice, the page hurries and the next one follows',{hash:'#low-water
   assert.equal((await s.now()).over,WATER,'while it turns, only the picture is there');
   await s.run();assert.equal(await album(page),'1,2');assert.equal((await s.now()).over,ALBUM);
 });
+visit('another press on the moving page queues the next turn',{hash:'#low-water'},async(s,page)=>{
+  await s.run();
+  const {x,y,width}=await page.locator('.album').boundingBox();
+  const press=()=>page.mouse.click(x+width-28,y+32);
+  await press();await s.run(.2);assert.equal((await s.now()).over,WATER);
+  await press();await s.run();assert.equal(await album(page),'1,2');assert.equal((await s.now()).over,ALBUM);
+});
 visit('a picture comes closer, and goes back',{hash:'#low-water'},async(s,page)=>{
   await s.run();const img=page.locator('.book:not(.away) .hung img').first(),was=await img.boundingBox();
   await img.click();await s.run();const now=await img.boundingBox();
@@ -96,6 +103,26 @@ visit('changing the window keeps the place, even on the way',{hash:'#low-water'}
   assert.deepEqual(await s.now(),{here:LAPTOP,moving:false,over:LAPTOP,name:'clock',hash:'#clock'});
 });
 const PHONE={viewport:{width:390,height:844},hasTouch:true,isMobile:true};
+visit('portrait type and photo groups use the whole opening with both leaves in view',{...PHONE,hash:'#low-water'},async(s,page)=>{
+  await s.run();
+  const result=await page.evaluate(()=>{
+    const {holds:[album],afloat,journey}=estuary.site,b=album.books[1];
+    const [x,y,w,h]=afloat.faces[0].rect,fold=journey.view.on(afloat.bodies[0].put([0,.04,0]))[0]*innerWidth;
+    const first=b.flow.querySelector('.hung img').getBoundingClientRect();
+    const text=b.flow.querySelector('p[data-i]').getClientRects()[0];
+    const group=[...b.flow.querySelectorAll('figure')].find(f=>f.querySelectorAll('img').length>1);
+    album.at=album.seek(1,+group.dataset.i);
+    const photos=[...group.querySelectorAll('img')],rects=photos.map(i=>i.getBoundingClientRect()),[firstTall,secondTall,wide]=rects;
+    return {
+      centred:Math.abs(fold-innerWidth/2)<1&&x>0&&x+w<innerWidth&&first.left<fold&&first.right>fold,
+      measure:text.width>w*.75&&parseFloat(getComputedStyle(b.flow).fontSize)>=16,
+      visible:rects.every(r=>r.left>=x&&r.right<=x+w&&r.top>=y&&r.bottom<=y+h)&&photos.every(i=>i.tabIndex===0),
+      paired:firstTall.right<secondTall.left&&Math.abs(firstTall.top-secondTall.top)<1,
+      across:wide.top>firstTall.bottom&&wide.width>w*.7&&wide.left<fold&&wide.right>fold
+    };
+  });
+  assert.deepEqual(result,{centred:true,measure:true,visible:true,paired:true,across:true});
+});
 visit('on a phone a page follows the finger, and falls back if let go early',{...PHONE,hash:'#low-water'},async(s,page)=>{
   await s.run();
   const client=await page.context().newCDPSession(page),finger=(type,x,y)=>client.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]}),turn=()=>page.evaluate(()=>estuary.site.holds[0].turn);
@@ -104,6 +131,22 @@ visit('on a phone a page follows the finger, and falls back if let go early',{..
   await swipe(-200,true);assert(await turn()>.4);await finger('touchEnd');await s.run();assert.equal(await album(page),'1,1');
   await page.touchscreen.tap(195,30);await page.waitForTimeout(80);await s.run();assert.equal((await s.now()).here,WATER);
   for(const i of [LAPTOP,TELEVISION,BRIEFCASE,ALBUM])assert(await s.spot(i),'nothing hides '+i);
+});
+visit('cancelling a swipe retraces the same sheet from the point of release',{...PHONE,hash:'#low-water'},async(s,page)=>{
+  await s.run();
+  const client=await page.context().newCDPSession(page);
+  const shape=()=>page.evaluate(()=>{const a=estuary.site.holds[0],{bend,curl,open}=a.look(false,true);return {bend,curl,open}});
+  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:340,y:500}]});
+  await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:160,y:500}]});
+  const held=await shape();
+  assert(held.bend>.45&&held.bend<.55&&held.curl>.9);
+  assert(held.open.every(layer=>layer>=0)&&new Set(held.open).size===4,'both sides of the turning page carry a print');
+  await client.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+  const released=await shape();
+  assert.deepEqual(released.open,held.open);
+  assert(Math.abs(released.bend-held.bend)+Math.abs(released.curl-held.curl)<1e-6);
+  await s.run(.12);assert((await shape()).bend<held.bend);
+  await s.run();assert.equal(await album(page),'1,0');assert.equal((await s.now()).over,ALBUM);
 });
 visit('everything can be read as a page',{},async(s,page)=>{
   await page.keyboard.press('Tab');await page.keyboard.press('Shift+Tab');await page.locator('.skip').focus();await page.keyboard.press('Enter');

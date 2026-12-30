@@ -45,7 +45,7 @@ test('water slopes match the reference grid and cached passes follow the camera 
 test('a page lies exactly over its print, in the same colours, at any hour',async()=>{
   for(const [hash,i] of [['#low-water',0],['#clock',1],['#letter',3]]){
     const s=await site.open({hash}),{page}=s;
-    await s.run();await hide(page,'main::after{display:none!important}');
+    await s.run();await hide(page,'body::after{display:none!important}');
     for(const [name,hour] of Object.entries(HOURS)){
       const [x,y,width,height]=await page.evaluate(async([i,hour])=>{estuary.hour=hour;estuary.run(.1);await new Promise(r=>setTimeout(r,350));estuary.site.holds[i].print?.();estuary.look();return estuary.site.afloat.faces[i].rect},[i,hour]);
       const clip={x:x+12,y:y+12,width:width-24,height:height-24},over=await pixels(page,clip);
@@ -61,6 +61,26 @@ test('a page lies exactly over its print, in the same colours, at any hour',asyn
     }
     assert.deepEqual(s.errors,[]);await s.done();
   }
+});
+
+for(const viewport of [{width:1280,height:800},{width:390,height:844}])test(`a photograph crosses the fold at ${viewport.width}px, including the first frame of a turn`,async()=>{
+  const s=await site.open({hash:'#low-water',viewport}),{page}=s;
+  await s.run();
+  const clip=await page.evaluate(async()=>{
+    const album=estuary.site.holds[0],book=album.books[1],wide=book.flow.querySelector('.full');
+    album.at=album.seek(1,+wide.dataset.i);estuary.hour=238;estuary.look();
+    const img=wide.querySelector('img');
+    await img.ready;await new Promise(requestAnimationFrame);estuary.look();
+    // The test photograph has a white disc in the middle, 60% of the way down.
+    const r=img.getBoundingClientRect(),half=Math.floor(r.height*.08);
+    return {x:Math.round(r.left+r.width/2)-half,y:Math.round(r.top+r.height*.6)-3,width:2*half,height:6};
+  });
+  assert(Math.abs(clip.x+clip.width/2-viewport.width/2)<2);
+  const open=await pixels(page,clip);
+  await page.keyboard.press('ArrowRight');await s.run(0);
+  const lifted=await pixels(page,clip);
+  for(const frame of [open,lifted])assert(Math.min(...frame.data)>195,'the binding cut into the photograph');
+  assert.deepEqual(s.errors,[]);await s.done();
 });
 
 test('nothing is written in the scene, and nothing stands over it',async()=>{

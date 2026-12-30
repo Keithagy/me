@@ -52,6 +52,26 @@ test('arriving at a different book first still upgrades the opening photograph',
   await s.done();
 });
 
+test('a photograph that arrives during a turn replaces its print before landing',async()=>{
+  const s=await site.open({hash:'#photo-essays'}),{page}=s;
+  await s.run();
+  const state=await page.evaluate(async()=>{
+    const {gl,site:{holds:[album]}}=estuary;
+    await album.send(2);
+    album.go({k:2});
+    const first=album.look(false,true),photo=album.books[2].flow.querySelector('.hung img');
+    const waiting=!photo.naturalWidth;
+    await photo.ready;await new Promise(requestAnimationFrame);
+    // Follow the layer under the turning sheet through the next draw.
+    const written=[],write=gl.texSubImage3D.bind(gl);
+    gl.texSubImage3D=(...args)=>{written.push(args[4]);write(...args)};
+    estuary.run(.2);estuary.look();
+    return {waiting,loaded:!!photo.naturalWidth,turning:!album.still,updated:written.includes(first.open[1])};
+  });
+  assert.deepEqual(state,{waiting:true,loaded:true,turning:true,updated:true});
+  assert.deepEqual(s.errors,[]);await s.done();
+});
+
 // What is open, and whether there is anything on it.
 const open=page=>page.evaluate(()=>{const a=estuary.site.holds[0],b=a.books[a.at[0]];return {name:b.name,opening:a.at[1],turn:a.turn,pages:b.pages,waiting:a.el.ariaBusy==='true',shown:a.el.classList.contains('shown')}});
 // Keeps the writing of some essays back until it is let through.

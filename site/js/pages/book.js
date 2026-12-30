@@ -45,27 +45,27 @@ export class Book{
   bind(flow){Object.assign(this,{flow,html:flow.innerHTML,m:null})}
   get box(){return this.flow.getBoundingClientRect()}
   // Which page something starts on, and where it ends.
-  column(node){return round((node.getBoundingClientRect().left-this.box.left)/this.m.stride)}
-  end(node){const r=[...node.getClientRects()].at(-1),b=this.box;return r&&{column:floor((r.left-b.left+1)/this.m.stride),bottom:r.bottom-b.top}}
+  column(node){return floor((node.getBoundingClientRect().left-this.box.left+1)/this.m.pw)}
+  end(node){const r=[...node.getClientRects()].at(-1),b=this.box;return r&&{column:floor((r.left-b.left+1)/this.m.pw),bottom:r.bottom-b.top}}
 
-  // `m` is the size of a page: pw across and `stride` to the next, `high` for what is
-  // written, with its margins; the size of the type; and whether two lie open at once.
+  // All the space between text columns belongs to the margins. A spread can use
+  // the whole width between the two outer margins, including the fold.
   compose(m){
     if(this.m===m)return this;
     this.m=m;
-    const {flow}=this,{pw,stride,gap,margin,top,high,size,wide}=m,width=pw-2*margin,density=flow.dataset.density||'',between=2*margin+gap;
+    const {flow}=this,{columns,pw,margin,top,high,size}=m,width=pw-2*margin,density=flow.dataset.density||'',between=2*margin;
     flow.innerHTML=this.html;
-    flow.style.cssText=`font-size:${px(size*(DENSITY[density]||1))};left:${px(margin)};top:${px(top)};height:${px(high)};width:${px(wide?2*width+between:width)};columns:${wide?2:1};column-gap:${px(between)}`;
-    if(flow.classList.contains('contents')){this.pages=max(1,round((flow.scrollWidth+between)/stride));return this}
+    flow.style.cssText=`font-size:${px(size*(DENSITY[density]||1))};left:${px(margin)};top:${px(top)};height:${px(high)};width:${px(columns*pw-between)};columns:${columns};column-gap:${px(between)}`;
+    if(flow.classList.contains('contents')){this.pages=max(1,round((flow.scrollWidth+between)/pw));return this}
     this.open(density);
     for(const f of flow.querySelectorAll('figure'))this.place(f,width,density);
     this.settle();
     this.pages=this.end(flow.lastElementChild).column+1;
-    if(wide&&this.pages%2)this.pages++;
-    // Folios, at the outer corners.
+    if(columns===2&&this.pages%2)this.pages++;
+    // Folios at the outer corners, or centred under a single column.
     for(let n=1;n<this.pages;n++){
-      const folio=make('span','folio',String(n+1)),left=wide&&n%2===0;
-      folio.style.left=px(n*stride+(left?0:width));folio.style.top=px(high+margin*.32);
+      const folio=make('span','folio',String(n+1)),left=columns===2&&n%2===0;
+      folio.style.left=px(n*pw+(columns===1?width/2:left?0:width));folio.style.top=px(high+margin*.32);
       if(left)folio.style.transform='none';
       flow.append(folio);
     }
@@ -76,40 +76,54 @@ export class Book{
     const {flow,m}=this,blocks=[...flow.children],first=blocks.findIndex(n=>n.localName==='figure'),before=blocks.slice(0,first);
     const few=first>0&&before.reduce((n,x)=>n+x.textContent.length,0)<560;
     if(density==='dense'||!few&&density!=='airy')return;
-    // On a narrow page the picture goes under the name, where it is seen first.
-    const plain=few&&blocks[first].querySelectorAll('img').length<3&&(blocks[first].querySelector('figcaption')?.textContent.length||0)<220;
     const opening=make('div','opening');
-    opening.append(...(!few?[blocks[0]]:m.wide||!plain?before:[blocks[0],blocks[first]]));
+    // Set the first photograph under the title on a phone. A long introduction
+    // or a group of photographs still has an opening to itself.
+    if(m.columns===1&&few&&!blocks[first].matches('.full,.small')&&blocks[first].querySelectorAll('img').length===1){
+      opening.classList.add('frontispiece');
+      opening.append(blocks[0],blocks[first]);flow.prepend(opening);
+      return;
+    }
+    opening.append(...(few?before:[blocks[0]]));
     flow.prepend(opening);
+    if(few&&opening.scrollHeight>m.high+1)opening.after(...before.slice(1));
   }
   // Sizes the pictures of one figure to the room there is for them.
   place(f,width,density){
-    const {flow,m:{wide,margin,gap,high,size}}=this,images=[...f.querySelectorAll(':scope>img')];
+    const {columns,pw,high,size}=this.m,images=[...f.querySelectorAll(':scope>img')];
     if(!images.length)return;
-    const full=f.classList.contains('full'),small=f.classList.contains('small'),within=small||density==='dense'&&!full,both=wide&&full;
-    const room=both?2*width+2*margin+gap:width,note=f.querySelector('figcaption'),above=f.closest('.opening')?flow.querySelector('header').offsetHeight+size:0;
+    const full=f.classList.contains('full'),small=f.classList.contains('small'),within=small||density==='dense'&&!full;
+    const room=full&&columns===2?pw+width:width,note=f.querySelector('figcaption');
     f.classList.add(within?'within':'plate');
-    if(both){f.style.width=px(room);if(note)note.style.maxWidth=px(width)}
+    if(full)f.style.width=px(room);
     // The caption is measured by itself. The pictures have what it leaves.
     for(const i of images)i.remove();
-    const left=(within?high*.62:high)-above-(note?note.offsetHeight+size*1.2:0);
+    const title=f.closest('.frontispiece')?.querySelector('header');
+    const left=(within?high*.62:high)-(note?note.offsetHeight+size*1.2:0)-(title?.offsetHeight||0);
     f.prepend(hang(images,small?width*.62:room,max(high*.25,left)));
   }
   // What is written stays in the order it was written in. But a page is not left with only
   // a line or two on it before a picture, and one meant for both pages starts on the left.
   settle(){
-    const {flow,m:{wide,high}}=this;
+    const {flow,m:{columns,high,size}}=this;
     for(const f of flow.querySelectorAll('figure')){
       const last=f.previousElementSibling,end=last?.localName==='p'&&this.end(last);
-      if(end&&end.column<this.column(f)&&end.bottom<high*.3)this.fill(f);
-      if(!wide||!f.classList.contains('full'))continue;
+      if(end&&end.column<this.column(f)&&end.bottom<high*.3){
+        // A few lines can share a tall opening with the following picture if it
+        // fits at its full size, with space to breathe above it.
+        const left=high-end.bottom;
+        if(columns===1&&f.matches('.plate:not(.full)')&&f.querySelector('.hung')?.offsetHeight+(f.querySelector('figcaption')?.offsetHeight||0)+size*3<left){
+          f.style.breakBefore='auto';f.style.height=px(left-1);
+        }else this.fill(f);
+      }
+      if(columns===1||!f.classList.contains('full'))continue;
       if(this.column(f)%2)f.before(make('i','blank'));
       f.after(make('i','blank'));
     }
   }
   // The writing after a picture runs on to fill the page before it.
   fill(figure){
-    const {flow,m:{stride,high}}=this,line=parseFloat(getComputedStyle(flow).lineHeight);
+    const {flow,m:{pw,high}}=this,line=parseFloat(getComputedStyle(flow).lineHeight);
     for(let guard=0;guard<16;guard++){
       const last=figure.previousElementSibling,next=figure.nextElementSibling;
       if(last?.localName!=='p'||next?.localName!=='p')return;
@@ -117,7 +131,7 @@ export class Book{
       if(end.column!==this.column(figure)-1||high-end.bottom<line*4)return;
       figure.before(next);
       if(this.end(next).column<=end.column)continue;
-      const rest=this.cut(next,this.box.left+(end.column+1)*stride-1);
+      const rest=this.cut(next,this.box.left+(end.column+1)*pw-1);
       if(rest)figure.after(rest);
       return;
     }
@@ -137,7 +151,7 @@ export class Book{
   // ---- A place is a block, and how far through its words, so 20.5 is the middle of the
   // twentieth. It means the same however the pages fall.
   said(i){return [...this.flow.querySelectorAll(`[data-i="${i}"]`)].flatMap(wordsOf)}
-  pageOf(word){return floor((leftOf(word)-this.box.left+1)/this.m.stride)}
+  pageOf(word){return floor((leftOf(word)-this.box.left+1)/this.m.pw)}
   placeAt(page){
     const first=[...this.flow.querySelectorAll('[data-i]')].find(n=>(this.end(n)?.column??-1)>=page);
     if(!first)return 0;

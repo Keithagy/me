@@ -90,11 +90,13 @@ columns and turned into pages, and carries on around the pictures.
 | Write | To get |
 |---|---|
 | `![what it shows](file)` | A picture on a page of its own, where you put it. The words in brackets are for people who cannot see it. |
-| `"full"` after the file name | One across both pages |
+| `"full"` after the file name | One photograph across both pages, with its caption centred underneath, even on a phone |
 | `"small"` after the file name | One among the writing |
 | Several on lines next to each other | One page for all of them, arranged so that they are as large as they can be |
 | `## Heading`, `> quotation`, `---` | A section, words set large, a pause |
 | `[words](#in-passing)` | A link to another piece of work |
+
+On a phone held upright, the whole spread is one page. The writing runs in a single column and groups of photographs have the full width of the book. Turn the phone sideways for facing pages.
 
 Pictures can be any size or shape and are never cropped. Pressing one brings it closer. What the camera hid in them, such as where you were, is taken out.
 

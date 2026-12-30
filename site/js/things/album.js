@@ -1,30 +1,26 @@
-// The album: photo essays. A ring binder that lies open on the water. Its pages can be
-// taller or wider, because it is made to fit the window it will be read in.
-import {TAU,clamp,smooth} from '../math.js';
-import {Shape,HOOP,block} from './mesh.js';
+// The album opens flat. One surface runs from edge to edge, so a photograph can
+// cross the fold. Its proportions follow the window it will be read in.
+import {clamp,smooth} from '../math.js';
+import {Shape,block} from './mesh.js';
 
 const {sin,cos,min,max,abs,PI}=Math;
-export const LEAF=.50,DEEP=.385,GAP=.056,PAGE=.040;  // a page, how far apart they are, and how high they lie
+export const LEAF=.50,DEEP=.385,PAGE=.040;  // width, depth and height of a page
+const BOARD=.545,HEAD=.211,STRIPS=14;
 // How high the pages stand, some way from the spine: like wings, until they are read. The
 // shader has the same curve, and lets them stir a little (bend.glsl).
-export const arch=(x,flat)=>{const u=min(1,abs(x)/.54);return PAGE+(1-flat)*(.62*u*(1-u)**2+.017*smooth(.5,1,u))};
+export const arch=(x,flat)=>{const u=min(1,abs(x)/LEAF);return PAGE+(1-flat)*(.62*u*(1-u)**2+.017*smooth(.5,1,u))};
 
 function shape(){
-  const s=new Shape();
-  s.box('COVER',[0,-.006,0],[.578,.009,.225],.004);
+  const s=new Shape(),z=DEEP/2,X=[2*LEAF,0,0],Z=[0,0,DEEP];
+  s.box('COVER',[0,-.006,0],[BOARD,.009,HEAD],.004);
+  s.box('SPINE',[0,-.004,0],[.018,.010,HEAD+.002],.003);
+  s.plate('PAGES',[-LEAF,1,-z],X,Z,[0,1,0],{nu:4*STRIPS,nv:8});
   for(const side of [-1,1]){
-    const x0=side>0?GAP/2:-GAP/2-LEAF,x1=x0+LEAF,z=DEEP/2,X=[LEAF,0,0];
-    // The faces of a block of pages. How high they are comes from the curve they take.
-    s.plate('PAGES',[x0,1,-z],X,[0,0,DEEP],[0,1,0],{nu:28,nv:8});
-    s.plate('LEAVES',[x0,0,-z],X,[0,1,0],[0,0,-1],{nu:28});s.plate('LEAVES',[x0,0,z],X,[0,1,0],[0,0,1],{nu:28});
-    s.plate('LEAVES',[x0,0,-z],[0,0,DEEP],[0,1,0],[-1,0,0],{nu:8});s.plate('LEAVES',[x1,0,-z],[0,0,DEEP],[0,1,0],[1,0,0],{nu:8});
+    s.plate('LEAVES',[-LEAF,0,side*z],X,[0,1,0],[0,0,side],{nu:4*STRIPS});
+    s.plate('LEAVES',[side*LEAF,0,-z],Z,[0,1,0],[side,0,0],{nu:8});
   }
-  for(const j of [-1,0,1])s.sheet(['RING',HOOP],16,8,.144,TAU*.0068,(u,v)=>{
-    const a=PI*(u*1.24-.12),w=TAU*v,m=[cos(a)*cos(w),sin(a)*cos(w),sin(w)];
-    return {l:[cos(a)*.037+m[0]*.0068,PAGE-.004+sin(a)*.037+m[1]*.0068,j*.122+m[2]*.0068],m,T:[-sin(a),cos(a),0],B:[-cos(a)*sin(w),-sin(a)*sin(w),cos(w)]};
-  });
   s.spare=s.index.length;       // what comes after this is only there while a page is being turned
-  s.plate('TURNING',[GAP/2,0,-DEEP/2],[LEAF,0,0],[0,0,DEEP],[0,1,0],{nu:26,nv:6});
+  s.plate('TURNING',[0,0,-z],[LEAF,0,0],Z,[0,1,0],{nu:48,nv:10});
   return s;
 }
 
@@ -36,19 +32,20 @@ export default {
   turn:[0,lean,.05],rises:[.24,.76],
   // How it is made to fit a page, how high it rides, how deep it waits, and how it is read.
   fit({w,h,narrow}){
-    const side=max(14,w*.028),foot=max(14,h*.03),top=h*(narrow?.14:.09),W=w-2*side,H=h-top-foot,across=narrow?LEAF:2*LEAF+GAP;
-    const deep=clamp(H/W*across,.36,narrow?.86:.62),tall=deep/DEEP,scale=min(W/across,H/deep);
+    const portrait=narrow&&w<660;
+    const side=max(14,w*(portrait?.055:narrow?.045:.028)),foot=max(14,h*.03),top=h*(narrow?.14:.09),W=w-2*side,H=h-top-foot,across=2*LEAF;
+    const deep=clamp(H/W*across,.36,portrait?1.52:narrow?1.34:.62),tall=deep/DEEP,scale=min(W/across,H/deep);
     // High enough for its near edge to be out of the water, and deep enough for its far edge to be under.
     const ride=sin(-lean)*deep/2-cos(lean)*PAGE+.02;
     return {
-      deep,ride,under:ride+sin(-lean)*.225*tall+.20,hull:[-.59,.59,-.02,.10,-.24*tall,.24*tall],
-      float:{r:.45,top:.10,spring:3.4,drag:3.5,slabs:[[0,0,.578,.225*tall,-.015,.095]]},
-      face:{down:PI/2+lean,mark:[narrow?GAP/2+LEAF/2:0,PAGE,0],size:[across,deep],scale,middle:[w/2,h-foot-deep*scale/2]}
+      deep,ride,under:ride+sin(-lean)*HEAD*tall+.20,hull:[-BOARD,BOARD,-.02,.10,-.22*tall,.22*tall],
+      float:{r:.45,top:.10,spring:3.4,drag:3.5,slabs:[[0,0,BOARD,HEAD*tall,-.015,.095]]},
+      face:{down:PI/2+lean,mark:[0,PAGE,0],size:[across,deep],scale,middle:[w/2,portrait?h/2:narrow?top+H/2:h-foot-deep*scale/2]}
     };
   },
-  // The cover, and the pages in strips.
-  solids:({deep},near)=>[block([0,-.006,0],[.578,.009,.225*deep/DEEP]),...[-1,1].flatMap(side=>Array.from({length:6},(_,i)=>{
-    const wide=LEAF/12,x=side*(GAP/2+wide*(2*i+1)),high=arch(x,near)/2;
+  // One strip for each pair of facets, down into the hollow at the fold.
+  solids:({deep},near)=>[block([0,-.006,0],[BOARD,.009,HEAD*deep/DEEP]),...[-1,1].flatMap(side=>Array.from({length:STRIPS},(_,i)=>{
+    const wide=LEAF/(2*STRIPS),x=side*wide*(2*i+1),high=arch(x,near)/2;
     return block([x,high,0],[wide,high,deep/2]);
   }))]
 };
