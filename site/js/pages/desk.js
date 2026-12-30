@@ -1,26 +1,21 @@
 // Programs, on the laptop: a list of them and of the files of the one that is open, and
-// beside it what there is to say about it, or one of its files.
+// beside it what there is to say about it, or one of its files. The newest comes with the
+// landing page, and the others when they are wanted.
 import {Live} from '../draw/screen.js';
-import {make,safe,source,copy,load,title} from './page.js';
+import {make,safe,words,copy,load,title,Arrivals} from './page.js';
 import {listing} from './listing.js';
 import {proofOf} from './proof.js';
 
 const files=n=>`<button class="tofiles">${n}</button>`;
-async function words(src){
-  if(location.protocol==='file:')return source(src);
-  const r=await fetch(src);
-  if(!r.ok)throw Error(src+' '+r.status);
-  return (await r.text()).replace(/\n$/,'');
-}
 
 export function Desk(section,host,prints){
-  const works=[...section.querySelectorAll('article')].map(a=>({name:a.id,title:title(a),article:a,density:a.dataset.density||'',
-    files:[...a.querySelectorAll('nav.files a')].map(f=>({name:f.textContent,src:decodeURI(f.getAttribute('href')),lines:+f.dataset.lines}))}));
+  const works=[...section.querySelectorAll('article')].map(a=>({name:a.id,title:title(a),article:a,density:a.dataset.density||'',files:[]}));
   const el=make('div','desk'),rail=make('nav','rail'),doc=make('div','doc'),were=new Map();
   rail.setAttribute('aria-label','Programs and their files');
   doc.tabIndex=el.tabIndex=-1;el.append(rail,doc);
   // On a narrow window, or beside airy writing, the files come after it and all of it scrolls as one.
   const box=()=>getComputedStyle(doc).overflowY==='visible'?el:doc;
+  const arrivals=Arrivals(el,works,host,w=>{w.files=[...w.article.querySelectorAll('nav.files a')].map(f=>({name:f.textContent,src:decodeURI(f.getAttribute('href')),lines:+f.dataset.lines}))});
   let work=works[0],file='',lives=[],asked=0;
   const key=()=>work.name+(file&&'/'+file),here=on=>on?' aria-current="page"':'';
 
@@ -92,16 +87,27 @@ export function Desk(section,host,prints){
   let still;
   for(const n of [doc,rail,el])n.addEventListener('scroll',()=>{if(n===box())were.set(key(),n.scrollTop);clearTimeout(still);still=setTimeout(host.changed,160)},{passive:true});
   return {
-    el,get scroller(){return box()},get name(){return key()},
+    el,send:arrivals.send,get scroller(){return box()},get name(){return key()},
     size(w,h,narrow){el.classList.toggle('narrow',narrow);if(!doc.firstChild)open()},
     // A program, or one of its files, or a line of one: name/file:line.
     find(name){
-      const [,path,line]=name.match(/^(.*?)(?::(\d+))?$/),w=works.find(w=>path===w.name||path.startsWith(w.name+'/'));
-      if(!w)return null;
-      const f=path.slice(w.name.length+1);
-      return f&&w.files.some(q=>q.name===f)?{work:w,file:f,line:+line||0}:{work:w,file:'',line:0};
+      const [,path,line]=name.match(/^(.*?)(?::(\d+))?$/),k=works.findIndex(w=>path===w.name||path.startsWith(w.name+'/'));
+      return k<0?null:{k,file:path.slice(works[k].name.length+1),line:+line||0};
     },
-    go(to){if(to.work!==work||to.file!==file||to.line){({work,file}=to);open(to.line)}},
+    go({k,file:wanted,line}){
+      arrivals.reach(k,late=>{
+        const to=works[k],there=to.files.some(f=>f.name===wanted)?wanted:'';
+        if(to!==work||there!==file||there&&line){work=to;file=there;open(there&&line)}
+        if(!late)return;
+        host.moved();
+        // It can come while the laptop is still being walked up to, and is seen on it then.
+        if(!host.facing())this.print();
+      });
+    },
+    tick(){
+      arrivals.tick(true);
+      if(host.here())arrivals.near(works.indexOf(work),[1,-1]);
+    },
     live(on){for(const l of lives)l.run(on)},
     print(){const sheet=proofOf(el);if(sheet)prints.sheet('screenPrint',sheet)}
   };

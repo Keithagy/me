@@ -29,11 +29,20 @@ async function names(root,work){
     return (await readdir(root,{recursive:true,withFileTypes:true})).filter(f=>f.isFile()).map(f=>path.relative(root,path.join(f.parentPath,f.name)).split(path.sep).join('/'));
   }
 }
-export async function filesOf(work){
+const shown=(work,name,text)=>({name,text,lines:text.split('\n').length,href:`works/${work.slug}/source/${name.split('/').map(encodeURIComponent).join('/')}.txt`});
+// `record` is what was kept of it (kept.js), for when it is not there.
+export async function filesOf(work,record,note){
   if(!work.source)return [];
+  function gone(why,where){
+    if(!record){work.complain(why,where);return []}
+    note(`${why} ${record.files?'Its files are shown as they were when it was last built.':'What was quoted from it is shown as it was, without its files.'}`);
+    work.root=null;
+    return (record.files||[]).map(f=>shown(work,f.name,f.text));
+  }
   const root=path.resolve(path.dirname(work.file),work.source.replace(/^~(?=\/|$)/,process.env.HOME||'~'));
-  if(!(await stat(root).catch(()=>null))?.isDirectory()){work.complain(`There is no folder at ${work.source}.`,work.source);return []}
+  if(!(await stat(root).catch(()=>null))?.isDirectory())return gone(`There is no folder at ${work.source}.`,work.source);
   if(!work.files){work.complain('Say which files go with it, because anyone will be able to read them. Like this: files: src/**, README.md','source');return []}
+  work.root=root;
   const all=await names(root,work);
   if(!all)return [];
   const picked=work.files.split(',').map(g=>g.trim()).filter(Boolean),wanted=picked.map(glob),inside=await realpath(root);
@@ -46,11 +55,11 @@ export async function filesOf(work){
     if(body.includes(0))return;
     const text=body.toString('utf8').replace(/\r\n/g,'\n').replace(/\n$/,''),leaks=LEAK.test(text);
     // A file chosen by its whole name has been looked at. The unmistakable kinds never pass.
-    if(leaks||risky(name,text)&&!picked.includes(name)){work.complain(`${name} seems to have a password or a key in it, so it will not be published. Take it out${leaks?', or leave the file out':`, or if it is harmless name the file in full: files: ${name}`}.`);return}
-    return {name,text,lines:text.split('\n').length,href:`works/${work.slug}/source/${name.split('/').map(encodeURIComponent).join('/')}.txt`};
+    if(leaks||risky(name,text)&&!picked.includes(name)){work.leaked=true;work.complain(`${name} seems to have a password or a key in it, so it will not be published. Take it out${leaks?', or leave the file out':`, or if it is harmless name the file in full: files: ${name}`}.`);return}
+    return shown(work,name,text);
   }))).filter(Boolean);
-  if(!found.length)work.complain(`There is nothing to show in ${work.source} that matches ${work.files}.`,work.source);
   if(found.length>600)work.complain(`There are ${found.length} files in ${work.source}. Choose some, like this: files: src/**, README.md`,work.source);
+  if(!found.length&&!work.leaked)return gone(`There is nothing to show in ${work.source} that matches ${work.files}.`,work.source);
   return found.sort((a,b)=>deep(a.name)<deep(b.name)?-1:1);
 }
 
@@ -69,6 +78,13 @@ export function quote(file,{words,from,to},complain){
     while(a>0&&depth(lines[a-1])===at&&/^\s*(\/\/|#|\*|\/\*)/.test(lines[a-1]))a--;
   }
   const quoted=lines.slice(a,b),edge=Math.min(...quoted.map(depth)),text=quoted.map(l=>l.slice(edge)).join('\n');
-  if(!text.trim()){complain(`${file.name} has no line ${from}. It has ${file.lines}.`,`:${from}`);return null}
+  if(!text.trim()){complain(from?`${file.name} has no line ${from}. It has ${file.lines}.`:`${file.name} is empty.`,from?`:${from}`:file.name);return null}
   return {text,line:a+1};
+}
+// Lines that are quoted by their numbers may have moved since. Where they are now, if there
+// is just one such place.
+export function moved(file,text){
+  const lines=file.text.split('\n'),n=text.split('\n').length,first=text.split('\n')[0].trim();
+  const found=lines.flatMap((l,i)=>l.trim()===first&&i+n<=lines.length&&quote(file,{from:i+1,to:i+n},()=>{})?.text===text?[i+1]:[]);
+  return found.length===1?{text,line:found[0]}:null;
 }

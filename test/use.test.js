@@ -42,6 +42,10 @@ visit('one push of the wheel turns one page, and scrolling back past the first l
   for(const at of ['1,1','1,0','0,0']){await wheel(page,-120);await s.run();assert.equal(await album(page),at)}
   await wheel(page,-120);await s.run();assert.equal((await s.now()).here,WATER);
 });
+visit('opened from a folder, an essay that is not on the landing page still comes',{hash:'#third'},async(s,page)=>{
+  await s.run();assert.equal((await s.now()).name,'third');
+  assert(await page.evaluate(()=>{const [k]=estuary.site.holds[0].at;return estuary.site.holds[0].books[k].pages>1}));
+});
 visit('asked twice, the page hurries and the next one follows',{hash:'#low-water'},async(s,page)=>{
   await s.run();await page.keyboard.press('ArrowRight');await s.run(.2);await page.keyboard.press('ArrowRight');
   assert.equal((await s.now()).over,WATER,'while it turns, only the picture is there');
@@ -68,7 +72,7 @@ visit('a program has files, and a quotation opens where it is from',{hash:'#cloc
 visit('the knobs of the television do what they look as if they do',{hash:'#lines'},async(s,page)=>{
   await s.run();
   const knob=y=>page.evaluate(y=>{const {journey:{view},afloat}=estuary.site,q=view.on(afloat.bodies[2].put([.224,y,-.2]));return [q[0]*innerWidth,q[1]*innerHeight]},y);
-  await page.mouse.click(...await knob(.318));await page.waitForFunction(()=>estuary.site.holds[2].now[0]===1);await s.run();assert.equal((await s.now()).name,'tone');
+  await page.mouse.click(...await knob(.318));await page.waitForFunction(()=>estuary.site.holds[2].name==='tone');await s.run();assert.equal((await s.now()).name,'tone');
   const heard=()=>page.evaluate(()=>!!estuary.site.holds[2].heard);
   await page.mouse.click(...await knob(.236));assert(await heard());
   await page.mouse.click(...await knob(.236));assert(!await heard());

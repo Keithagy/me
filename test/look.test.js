@@ -13,6 +13,35 @@ after(()=>site.close());
 const pixels=async(page,clip)=>{const {data,info}=await sharp(await page.screenshot({clip})).removeAlpha().raw().toBuffer({resolveWithObject:true});return {data,w:info.width,h:info.height}};
 const hide=(page,css)=>page.addStyleTag({content:css}),HOURS={dusk:14,night:110,noon:238};
 
+test('water slopes match the reference grid and cached passes follow the camera and water',async()=>{
+  const s=await site.open(),{page}=s;
+  const result=await page.evaluate(()=>{
+    const {gl,site:{afloat:{pond}},render,run,go}=estuary;
+    const {nx,nz}=pond,draw=gl.drawArrays.bind(gl),pixels=new Float32Array(nx*nz*4);
+    let slopes=0,measures=0;
+    // Inspect the renderer's actual half-float target before the next pass binds its own.
+    gl.drawArrays=(...args)=>{
+      draw(...args);
+      const [,,w,h]=gl.getParameter(gl.VIEWPORT);
+      if(h===1)measures++;
+      if(w===nx&&h===nz){
+        slopes++;
+        gl.readPixels(0,0,w,h,gl.RGBA,gl.FLOAT,pixels);
+      }
+    };
+    render();render();
+    const still=[slopes,measures];
+    run(1/60);render();
+    const water=[slopes,measures],reference=pond.pack();
+    const bad=reference.findIndex((v,i)=>Math.abs(v-pixels[i])>Math.max(6e-8,Math.abs(v)/1024));
+    go(0);run(.2);render();render();
+    return {still,water,bad,moving:[slopes,measures],error:gl.getError()};
+  });
+  assert.deepEqual(result,{still:[0,0],water:[1,0],bad:-1,moving:[2,1],error:0});
+  assert.deepEqual(s.errors,[]);
+  await s.done();
+});
+
 test('a page lies exactly over its print, in the same colours, at any hour',async()=>{
   for(const [hash,i] of [['#low-water',0],['#clock',1],['#letter',3]]){
     const s=await site.open({hash}),{page}=s;

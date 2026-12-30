@@ -19,6 +19,8 @@ import envFrag from './shaders/env.glsl';
 import chart from './shaders/chart.glsl';
 import sea from './shaders/sea.glsl';
 import brew from './shaders/brew.glsl';
+import slopes from './shaders/slopes.glsl';
+import measure from './shaders/measure.glsl';
 import print from './shaders/print.glsl';
 import bend from './shaders/bend.glsl';
 import thingVert from './shaders/thing.vert.glsl';
@@ -47,12 +49,14 @@ export function Scene(gl){
     seen:g.program(write_(view,bend,thingFrag),thing),
     drawn:g.program(write_('#define DRAWN',view,bend,thingFrag),thing),
     reeds:g.program(write_(reedFrag),write_(view,reedVert)),
-    flies:g.program(write_(fly),write_('#define VERTEX',view,fly))
+    flies:g.program(write_(fly),write_('#define VERTEX',view,fly)),
+    slopes:g.program(write_(slopes)),
+    measure:g.program(write_(view,marks,chart,measure))
   };
   // ---- What does not depend on the window
   const type=sheet();
   texture('grit',{format:'R16F',w:256,h:256,data:samples,wrap:'REPEAT'});
-  texture('stamps',{format:'R8',w:type.w,h:type.h,data:type.data,mip:true,levels:3});
+  texture('stamps',{format:'RG8',w:type.w,h:type.h,data:type.data,mip:true,levels:3});
   const heads=seedHeads();
   texture('seeds',{w:heads.width,h:heads.height,data:heads,mip:true});
   texture('shadow',{format:'R32F',w:SHADOW[0],h:SHADOW[1],smooth:false});
@@ -73,24 +77,35 @@ export function Scene(gl){
   const surfaces=g.vertices(VERTEX,new Float32Array(data),{index:new Uint16Array(index)});
   const strips={reeds:g.vertices(REED,new Float32Array(0),{each:1}),flies:g.vertices(FLY,new Float32Array(0),{each:1})};
 
-  let land,plants,wide,bare=true;
+  let land,plants,wide,bare,pondRevision=-1,measured,detail;
   function resize(land_,plants_){
-    land=land_;plants=plants_;bare=true;
+    // The mask and its reflection need clearing once, including their mip levels.
+    land=land_;plants=plants_;bare=false;measured=null;
     const {cols,rows,more}=land;
     texture('ground',{format:'RGBA16F',w:cols,h:more,data:land.ground,wrap:'MIRRORED_REPEAT'});
     texture('courses',{format:'RGBA32F',w:cols,h:more,data:land.courses,smooth:false});
     texture('hills',{format:'RGBA32F',w:cols,h:2,data:land.hills,smooth:false});
     texture('tones',{format:'RGBA32F',w:4,h:rows,data:land.tones,smooth:false});
-    texture('flock',{format:'RGBA32F',w:cols,h:rows,smooth:false});
+    // The dome only reads the top of the flock. A wing can span a pair of rows.
+    const skyRows=Math.ceil(rows*.77);
+    texture('flock',{format:'RGBA32F',w:cols,h:Math.min(rows,skyRows+(skyRows&1)),smooth:false});
     const at=(name,options)=>{targets[name]?.drop();targets[name]=target([name],options)};
-    page('dome',cols,Math.ceil(rows*.77),{smooth:false});
+    page('dome',cols,skyRows,{smooth:false});
     // Room at the sides, for views that lean over the edge of the landing page.
     const pad=Math.ceil(cols*.3),first=Math.floor(rows*.66);
     wide={pad,corner:[-pad,first,1,1]};
     page('wide',cols+2*pad,more-first);
-    texture('mask',{w:cols>>1,h:rows>>1,mip:true});at('mask');
-    texture('mirrored',{w:cols*2,h:rows*2,mip:true});at('mirrored',{depth:true});
+    // Two readings per row, with another page of water below the landing view.
+    targets.measure?.drop();
+    for(const name of ['scale','split'])texture(name,{format:'RGBA32F',w:4*rows+1,h:1,smooth:false});
+    targets.measure=target(['scale','split']);
+    // The widest lookups in ring() and sea() use levels 3.7 and 1.7.
+    texture('mask',{w:cols>>1,h:rows>>1,mip:true,levels:4});at('mask');
+    texture('mirrored',{w:cols*2,h:rows*2,mip:true,levels:2});at('mirrored',{depth:true});
     strips.reeds.fill(plants.blades);strips.flies.fill(plants.flies);
+    // Validate the programs for submerged things before the first walk, without
+    // having to draw a second view or read pixels back from the graphics card.
+    programs.seen.check();programs.drawn.check();
   }
 
   // What the sky looks like at this hour, with everything that flies in it.
@@ -145,30 +160,54 @@ export function Scene(gl){
       tide:shot.tide*TAU,sundown:shot.horizonX,fire:shot.reflection,lamp:normal([(shot.sunX-.5)*ratio,Math.max(.10,HORIZON-shot.sunY),FOCAL]),
       bay:[pond.x0,pond.z0,1/(pond.nx*pond.cell),1/(pond.nz*pond.cell)]
     };
-    if(!g.textures.pond)texture('pond',{format:'RGBA16F',w:pond.nx,h:pond.nz});
-    write('pond',pond.pack());
-    // Those furthest away are drawn first.
-    const far=({spot})=>Math.hypot(...cam.eye.map((v,k)=>spot[k]-v)),shown=bodies.map((b,i)=>({b,i,far:far(b)})).filter(({b})=>b.murk).sort((a,b)=>b.far-a.far);
+    if(!targets.pond){
+      const w=pond.nx,h=pond.nz;
+      texture('waves',{format:'R32F',w,h:2*h,smooth:false});
+      texture('pond',{format:'RGBA16F',w,h});
+      targets.pond=target(['pond']);
+    }
+    if(pondRevision!==pond.revision){
+      write('waves',pond.surface);
+      targets.pond.draw(()=>{programs.slopes.use({slope:.5/pond.cell});g.cover()});
+      pondRevision=pond.revision;
+    }
+    // The same surfaces are used in five passes. Place each body just once, furthest first.
+    const shown=[];
+    bodies.forEach((b,i)=>{
+      if(!b.murk)return;
+      const {from,all,plain}=ranges[i],body=b.spot,far=Math.hypot(...cam.eye.map((v,k)=>body[k]-v));
+      const values={body,pose:b.pose.flat(),murk:b.murk,soaked:[b.line,b.film,b.damp],close:b.close,covered:b.covered,cased:b.cased,layer:b.layer,which:b.which};
+      shown.push({far,values,from,count:b.turning?all:plain});
+    });
+    shown.sort((a,b)=>b.far-a.far);
     const clear=()=>{gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)};
-    const cast=(program,values)=>{
-      const p=program.use({...now,pixel,...values});
-      surfaces.use(()=>{for(const {b,i} of shown){
-        const {from,all,plain}=ranges[i];
-        p.set({body:b.spot,pose:b.pose,murk:b.murk,soaked:[b.line,b.film,b.damp],close:b.close,covered:b.covered,cased:b.cased,layer:b.layer,which:b.which});
-        gl.drawElements(gl.TRIANGLES,b.turning?all:plain,gl.UNSIGNED_SHORT,from*2);
+    const cast=(p,settings)=>{
+      if(!shown.length)return;
+      p.use(settings);
+      surfaces.use(()=>{for(const {values,count,from} of shown){
+        p.set(values);
+        gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,from*2);
       }});
     };
     // The outlines of the things, softened, for the light that comes round them, and the
     // things as the water sees them.
     if(shown.length||!bare){
-      targets.mask.draw(()=>{clear();cast(programs.seen,{only:2})});shrink('mask');
+      // All four uses of 'seen' share this frame's uniforms.
+      targets.mask.draw(()=>{clear();cast(programs.seen,{...now,only:2})});shrink('mask');
       gl.enable(gl.DEPTH_TEST);
       targets.mirrored.draw(()=>{clear();cast(programs.seen,{only:1,mirror:-1})});shrink('mirrored');
       gl.disable(gl.DEPTH_TEST);
       bare=!shown.length;
     }
+    // Waves move within a sheet. Only a new view changes its position or mark sizes.
+    const same=(a,b)=>a.pitch===b.pitch&&a.eye.every((v,i)=>v===b.eye[i]);
+    if(!measured||!same(measured.cam,cam)||!same(measured.stood,stood)){
+      targets.measure.draw(()=>{programs.measure.use(now);g.cover()});
+      detail=nearest(cam)||[0,0,0,0];
+      measured={cam,stood};
+    }
     // Every patch of water, once.
-    const finer=nearest(cam)||[0,0,0,0];
+    const finer=detail;
     for(const [name,sheet] of [['wide',wide.corner],['close',finer]])if(sheet[2])targets[name].draw(()=>{programs.brew.use({...now,sheet});g.cover()});
     // Then the page. First how far away the things are, so that nothing hidden is worked
     // out; then sky and water; then the things, through whatever water is over them; and
@@ -176,13 +215,15 @@ export function Scene(gl){
     const silent=f=>{gl.colorMask(false,false,false,false);f();gl.colorMask(true,true,true,true)};
     g.page();
     gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.clear(gl.DEPTH_BUFFER_BIT);
-    silent(()=>cast(programs.seen,{only:3}));
+    silent(()=>cast(programs.seen,{only:3,mirror:1}));
     gl.depthMask(false);
     programs.print.use({...now,wideAt:wide.corner,closeAt:finer});g.cover();
-    gl.depthMask(true);
+    // The dry parts already wrote their depth. Only a nearer surface can change it.
+    gl.depthMask(true);gl.depthFunc(gl.LESS);
     silent(()=>cast(programs.seen,{only:4}));
+    gl.depthFunc(gl.LEQUAL);
     gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-    cast(programs.drawn);
+    cast(programs.drawn,{...now,pixel});
     const L=plants.stroke,many=(strip,program,n,count)=>{program.use({...now,pixel,page:height,stroke:L,pen:[Math.max(1,L*.0014),Math.max(2.6,L*.0052)*1.62]});strip.use(()=>gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,n,count))};
     many(strips.reeds,programs.reeds,REED_STRIP,plants.count);
     if(shot.night>0)many(strips.flies,programs.flies,4,plants.lights);

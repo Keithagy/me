@@ -95,6 +95,10 @@ void main(){
   float turned=dot(n,dir),S=body.w;
   bool back=turned>0.;
   if(back&&!is(TURNING))discard;
+#ifndef DRAWN
+  // For the second depth pass even the submerged parts hide what is behind them.
+  if(only==4){color=vec4(0.);return;}
+#endif
   if(back)n=-n;
   vec3 T=normalize(vAlong),B=normalize(vAcross-dot(vAcross,T)*T);
   if(vKind==ROUND)n=normalize(n+B*.92*(2.*sat(vOn.y/vSize.y)-1.));
@@ -105,7 +109,7 @@ void main(){
   bool dry=cased&&body.y+SEAM*S>level&&!is(LID)&&!is(LATCH)&&abs(vPlace.x)<CASE.x-.0155&&abs(vPlace.z)<CASE.y-.0155;
   if(dry)under=-1.;
 #ifndef DRAWN
-  if(under>0.&&only!=4)discard;
+  if(under>0.)discard;
   if(only!=1){color=only==2?which:vec4(0.);return;}
   vec3 a=stuff(vPlace,vOn,back);
   color=vec4(screen()?a:cel(a,n,vWorld,dry),1.);

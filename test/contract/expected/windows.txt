@@ -1,0 +1,19 @@
+article windows
+  title: From Windows
+  p
+    2017
+  heading 1: A heading
+  p
+    Words / and more.
+  figure excerpt
+    code:
+      code
+      
+        set in
+  ul
+    li
+      one
+    li
+      two
+  p
+    The last words.

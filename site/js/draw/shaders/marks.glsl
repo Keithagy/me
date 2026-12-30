@@ -8,9 +8,8 @@ float stamp(vec2 q,vec2 px,float mark,float angle,float weight){
   if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)return 0.;
   float a=mod(angle*7.63943727,24.),w=clamp(weight*7.,0.,7.),a0=floor(a),w0=min(floor(w),6.),a1=mod(a0+1.,24.),r=mark*8.+w0;
   vec2 S=vec2(24.,64.),c=clamp(q,.5/TILE,1.-.5/TILE),dx=vec2(1./max(px.x,.5)/24.,0.),dy=vec2(0.,1./max(px.y,.5)/64.);
-  float lo=mix(textureGrad(stamps,(vec2(a0,r)+c)/S,dx,dy).r,textureGrad(stamps,(vec2(a1,r)+c)/S,dx,dy).r,fract(a));
-  float hi=mix(textureGrad(stamps,(vec2(a0,r+1.)+c)/S,dx,dy).r,textureGrad(stamps,(vec2(a1,r+1.)+c)/S,dx,dy).r,fract(a));
-  return mix(lo,hi,w-w0);
+  vec2 pair=mix(textureGrad(stamps,(vec2(a0,r)+c)/S,dx,dy).rg,textureGrad(stamps,(vec2(a1,r)+c)/S,dx,dy).rg,fract(a));
+  return mix(pair.x,pair.y,w-w0);
 }
 float sign_(float q){return q<.7?DASH:q<.82?EQUALS:q<.94?TILDE:DOT;}
 // How far something moves across the page while an eye takes it in, in cells, because we
@@ -27,6 +26,7 @@ uniform sampler2D mask;
 uniform vec4 halo;                // how much of the sun or moon shows behind each
 uniform vec3 behind;
 float ring(vec2 page){
+  if(halo==vec4(0.))return 0.;
   vec2 t=vec2(page.x,1.-page.y);
   return min(dot(halo,textureLod(mask,t,.8)*1.05+textureLod(mask,t,2.2)*.95+textureLod(mask,t,3.7)*.55),1.35);
 }

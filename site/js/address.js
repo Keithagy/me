@@ -3,9 +3,14 @@
 // leads to the water.
 export const named=hash=>{try{return decodeURI(hash.slice(1))}catch{return ''}};
 
+// What a piece was called before, and is called now.
+const now=new Map([...document.querySelectorAll('article[data-aliases]')].flatMap(a=>a.dataset.aliases.split(' ').map(old=>[old,a.id])));
+
 export const Address=(journey,holds)=>({
   // What a name stands for: which thing, and where in it.
   find(name,page){
+    const [first]=name.split(/[/:]/);
+    if(now.has(first))name=now.get(first)+name.slice(first.length);
     if(name)for(const [i,h] of holds.entries()){const place=h?.find(name,page);if(place!=null)return [i,place]}
   },
   get now(){return {name:named(location.hash),state:history.state||{}}},

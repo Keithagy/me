@@ -8,6 +8,10 @@
 html{background:var(--ground);color:var(--ink);color-scheme:dark}
 body{margin:0;font:400 19px/1.5 Text,Georgia,serif;-webkit-font-smoothing:antialiased;overflow-wrap:break-word}
 code,.listing{font:500 .78em/1.6 Plex,ui-monospace,monospace}
+mark{background:color-mix(in srgb,currentColor 17%,transparent);color:inherit}
+blockquote blockquote{font-size:1em!important}
+/* A picture that is in a list, a table or a sentence. */
+img:not(figure img,.contents img,body>header img){max-width:100%;height:auto;max-height:70vh;object-fit:contain;object-position:0}
 a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.2em}
 :focus-visible{outline:1px solid currentColor;outline-offset:4px}
 .skip:not(:focus){position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
@@ -35,6 +39,8 @@ a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.2em}
   pre{flex:100%;margin:0;padding:1.2rem 1.4rem;background:#0f212a;overflow-x:auto;line-height:1.5}
   .excerpt{gap:0;figcaption{padding:.5rem 1.4rem;background:#0f212a;border-bottom:1px solid #ffffff14}}
   audio{display:block;width:100%}
+  table{display:block;overflow-x:auto;margin:0 0 .9em}
+  body>footer{padding:0 max(20px,50vw - 21rem) 5rem}
   .files ul{list-style:none;padding:0;columns:auto 15rem;font:500 13px/1.8 Plex,monospace}
 }
 .return{all:unset;position:fixed;z-index:9;right:max(16px,env(safe-area-inset-right));top:16px;padding:.35em .8em;background:color-mix(in srgb,var(--ground) 86%,transparent);cursor:pointer;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
@@ -45,7 +51,7 @@ a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.2em}
 .scene{
   scrollbar-width:none;overscroll-behavior-y:none;
   &::-webkit-scrollbar{display:none}
-  body>header,body>section{display:none}
+  body>:is(header,section,footer){display:none}
   /* Only as long as the walk to the water. */
   body{height:212svh}
   main{position:fixed;inset:0;height:100lvh;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
@@ -64,10 +70,24 @@ a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.2em}
   /* The very edge of a page is left as it is painted on the thing. */
   mask:linear-gradient(90deg,#0000 calc(var(--rim)*.5),#000 var(--rim) calc(100% - var(--rim)),#0000 calc(100% - var(--rim)*.5)),linear-gradient(#0000 calc(var(--rim)*.5),#000 var(--rim) calc(100% - var(--rim)),#0000 calc(100% - var(--rim)*.5));mask-composite:intersect;
   &.shown{visibility:visible;pointer-events:auto;animation:clear .16s}
+  /* What was asked for is on its way. */
+  &[aria-busy],&[aria-busy] a{cursor:progress}
   *{box-sizing:border-box}
   :is(h2,h3,h4,h5,h6,p,ul,ol,figure,pre,blockquote,hr){margin:0;padding:0}
   :is(h3,h4,h5,h6){font:italic 500 1em/1.1 Reed,Georgia,serif}
   ul{list-style:none}
+  :is(.book,.writing,.flow){
+    ul{list-style:"– "}
+    pre{padding:.3em 0 .9em}
+    :is(ul,ol){padding-left:1.3em}
+    table{border-collapse:collapse;margin:0 0 .85em;max-width:100%;break-inside:avoid}
+    th{font:inherit;font-style:italic}:is(th,td){padding:.1em 1.1em .1em 0;vertical-align:top}:is(th,td):not([align]){text-align:left}
+    /* The first says what the others are, so it is never broken. */
+    :is(th,td):not(:first-child){overflow-wrap:anywhere;min-width:3.4em}
+    @media (width<700px){:is(th,td){padding-right:.5em}:is(th,td):not(:first-child){min-width:2em}}
+    :is(th,td) img{max-width:min(100%,14em)}
+    li>:is(p,ul,ol){margin:0}
+  }
   img{display:block}
   hr{border:0;height:1px;background:#ffffff2e;width:3em;margin:1.4em 0}
   small,b,i,q,s,u{font:inherit;text-decoration:none;quotes:none}
@@ -137,7 +157,6 @@ a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.2em}
     header{margin-bottom:1.7em;h3{font-size:2.7em;color:#f0e8d6;text-wrap:balance}p{color:#8fa9ae;margin-top:.4em}}
     :is(h4,h5,h6){font-size:1.55em;color:#f0e8d6;margin:1.5em 0 .5em}
     p,ul,ol,blockquote{margin:0 0 .85em;text-wrap:pretty}
-    li{padding-left:1.1em}
     code{color:#b9ecf5}
     figure{margin:1.5em 0 1.7em}
     figure img{width:100%;height:auto}
@@ -193,7 +212,7 @@ a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.2em}
     strong{font-weight:inherit;color:#fff6e2}em{font-style:normal;color:#b9ecf5}
     a{color:#b9ecf5}
     img{max-width:100%;height:auto}
-    li{padding-left:2ch;text-indent:-2ch;&::before{content:"- ";color:#7fb0bd}}
+    ul{list-style:"- "}:is(ul,ol){padding-left:2ch}li::marker{color:#7fb0bd}li>:is(p,ul,ol){margin:0}
     table{border-collapse:collapse;margin:0 0 1.1em;font:inherit}td,th{font-weight:inherit;text-align:left;padding:0 2.4ch 0 0;vertical-align:top}td:first-child,th{color:#7fb0bd}
     &.dense{font-size:calc(12.5px*var(--k));columns:2;column-gap:4ch}
     &.airy{font-size:calc(17px*var(--k))}

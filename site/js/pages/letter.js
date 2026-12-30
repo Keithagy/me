@@ -10,7 +10,7 @@ const LEAST={airy:23,dense:15.5,'':18},LEAST_NARROW={airy:20,dense:15.5,'':17};
 
 export function Letter(section,host,prints){
   const el=make('div','letter'),more=make('button','more','\u2192');
-  el.tabIndex=-1;more.setAttribute('aria-label','More');
+  el.tabIndex=-1;more.hidden=true;more.setAttribute('aria-label','More');
   const parts=[...section.querySelectorAll('article')].map(article=>{
     const page=copy(article),part=make('div','part'),flow=make('div','flow'),first=page.firstElementChild;
     if(/^H\d$/.test(first?.tagName))first.className='name';

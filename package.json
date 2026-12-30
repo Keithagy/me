@@ -4,6 +4,9 @@
   "type": "module",
   "scripts": {
     "build": "node build/index.js",
+    "build:web": "node build/index.js --web",
+    "bench": "node test/bench.js",
+    "bench:scene": "node test/bench-scene.js",
     "dev": "node build/index.js --watch",
     "test": "node --test test/*.test.js"
   },

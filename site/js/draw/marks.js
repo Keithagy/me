@@ -38,5 +38,14 @@ export function sheet(){
     ctx.restore();
   }});
   const {data,width:w,height:h}=ctx.getImageData(0,0,canvas.width,canvas.height);
-  return {w,h,data:Uint8Array.from({length:w*h},(_,i)=>data[4*i+3])};
+  // Pair neighbouring weights so each angle takes one lookup. Repeat the last
+  // scanline at the edge, just as the texture sampler does.
+  const ink=new Uint8Array(w*h*2);
+  for(let y=0;y<h;y++){
+    const next=Math.min(y+TILE,h-1)*w;
+    for(let x=0,i=y*w;x<w;x++,i++){
+      ink[i*2]=data[4*i+3];ink[i*2+1]=data[(next+x)*4+3];
+    }
+  }
+  return {w,h,data:ink};
 }

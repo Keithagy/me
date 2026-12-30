@@ -4,10 +4,24 @@ A website written in markdown. Each piece of work is a file in [content](content
 
     npm install        once, on a new computer
     npm run dev        see it, and see it change on every save
-    npm run build      make the finished site in dist
-    npm test           check that everything still works, in half a minute
+    npm run build      make a portable copy in dist
+    npm run build:web  make a smaller copy in dist for a web host
+    npm run bench      measure the finished site in Chrome
+    npm test           check that everything still works, in under a minute
 
-`dist` is the whole website. Upload it anywhere, or double-click `dist/index.html`. Films and recordings need [ffmpeg](https://ffmpeg.org): `brew install ffmpeg`.
+`dist` is the whole website. Both builds work on a web host. Use `npm run build` if you also want to double-click `dist/index.html`. It includes extra copies of the pictures, films and source files that a browser can read when opening a local folder. Each build replaces the previous one. Films and recordings need [ffmpeg](https://ffmpeg.org). On a Mac, run `brew install ffmpeg`.
+
+## Measuring the site
+
+Run `npm run bench` after building. Chrome opens the site three times with an empty cache at 1280 × 800, 2 Mbps and 40 ms latency. It counts the bytes downloaded before scrolling, including background requests, and times how soon the scene responds. It then measures the time to simulate and draw a frame at the landing view and out on the water. Lower is better for all three measures. The size of the whole folder and its script are reported separately.
+
+To compare with an earlier build, keep a copy of that folder and run `npm run bench -- path/to/copy` on the same machine. The measurements use uncompressed HTTP responses. A host that compresses text can send fewer bytes.
+
+Run `npm run bench:scene` for one tour of all 20 directed camera paths. Each passage starts at dusk and advances in 1/60 second steps. The reported milliseconds per frame include simulation, drawing and waiting for the GPU to finish each passage. This needs work in all four sections.
+
+For a regression check, use `npm run bench:scene -- --compare path/to/earlier/dist` with the same content and other GPU workloads closed. Chrome alternates between the two builds and compares the medians of three tours each. The command fails if the whole tour slows by more than 12% and 0.25 ms per frame, or a single path slows by more than 25% and 0.5 ms per frame.
+
+Add `--phone` to test the narrow layout on this machine. Add `--gpu` for a separate replay that measures GPU time. Where WebGL timer queries are available, the whole tour's median GPU time has the same 12% and 0.25 ms limit. There are too few samples to apply that check to individual paths. Without timer support the wall time checks still run.
 
 ## Adding something
 
@@ -28,7 +42,7 @@ Put a file in the right folder. If it has pictures, make a folder for it, with t
       about/                     the letter in the briefcase
         letter.md
 
-The folder's name is its address, `yoursite.com/#marsh-leaves`. Start a name with `_` to keep it out until it is ready. If something is wrong nothing is built, and it says which file, which line, and what to do.
+The folder's name is its address, `yoursite.com/#marsh-leaves`. To give it another later on, see [What stays](#what-stays). Start a name with `_` to keep it out until it is ready. If something is wrong nothing is built, and it says which file, which line, and what to do.
 
 What is there now is standing in for real work: two photo essays that are out of copyright, one of the first films of the sea, and this website as its own code project. They show what each layout can do. Delete them when yours are ready.
 
@@ -70,6 +84,31 @@ columns and turned into pages, and carries on around the pictures.
 | `[words](#in-passing)` | A link to another piece of work |
 
 Pictures can be any size or shape and are never cropped. Pressing one brings it closer. What the camera hid in them, such as where you were, is taken out.
+
+## What stays
+
+The site may come to look like something else altogether. What you have written will still build, still say the same, and still be found where it was. Whatever is described on this page goes on meaning what it means now. More can be added to it, and nothing is taken away. [test/contract](test/contract) has a piece of writing for all of it, and `npm test` compares what becomes of each with what became of it on the day it was written.
+
+**Markdown.** All of it works, with tables, lists to tick and ~~struck out~~ words. HTML does not, because it would tie the writing to how a page is made. The exceptions are small marks that markdown has no sign for: `<kbd>`, `<sub>`, `<sup>`, `<mark>`, `<small>`, `<abbr>`, `<br>`, `<ruby>` and [a few like them](build/words.js). Remarks, `<!-- like this -->`, are left out.
+
+**Addresses.** When you rename a piece, write what it was called at the top of it:
+
+```markdown
+---
+title: Marsh leaves
+aliases: norfolk, the broads
+---
+```
+
+Every address it ever had leads to it, and so does every link to one, in your own writing or anywhere else. If a page that was there the last time is gone, the build says so.
+
+**Links.** `[words](#marsh-leaves)` leads to a piece by any of its names, `#in-passing/build/words.js:12` to a line of a program, and `https://` anywhere. If a piece it leads to is taken away, that is mentioned, and nothing else happens.
+
+**Programs.** What a piece shows of a program is kept beside it, in a file whose name ends in `.kept.json`. Keep that file with your writing, in git too. A quotation by its words, or by numbers of lines that have moved, is found again wherever it is now. If the program has been rewritten, moved or lost, the piece shows what it said when it was last there, and the build mentions it.
+
+**Pictures in code.** A `glsl picture` is given the same few things for good, whatever draws the rest of the scene.
+
+So once a piece has been built, only a change to it or to the files beside it can stop it from being built again. There is one exception: a program that seems to have a password in it is never published.
 
 ## How much to a page
 
@@ -128,7 +167,9 @@ Nothing on the outside says whose it is. Your address belongs in the letter, whe
 
 ## What everyone else sees
 
-Everything is also written out as one plain page. That is what search engines, screen readers and browsers without WebGL get, and it is the first thing the Tab key offers.
+Everything is also written out as plain pages. That is what search engines, screen readers and browsers without WebGL get, and it is the first thing the Tab key offers.
+
+Every essay, program and piece has a page of its own, such as `yoursite.com/marsh-leaves/`, and `yoursite.com/all/` has everything on one page. The landing page has only the newest of each kind in full and the names of the others, so it stays light as they add up. The scene sends for a piece of work when someone comes near it. Nothing opens before it has arrived, so on a bad connection the album, the laptop or the television waits as it is, and goes on when the piece comes. What is in `about` is always there.
 
 ## Changing how it looks
 

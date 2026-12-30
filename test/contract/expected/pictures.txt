@@ -1,0 +1,39 @@
+article pictures, once images and old-pictures, airy
+  title: Pictures
+  p
+    Someone & Co 2024
+  p
+    A few words before the first picture go under the title.
+  figure
+    [picture “A wide one, "quoted" & plain” 96 by 54]
+    figcaption
+      <strong The first.> A caption is whatever is straight under a picture, <em with> <a link>(#writing).
+  figure full
+    [picture “Across both pages” 96 by 54]
+  figure small
+    [picture “Among the writing” 48 by 80]
+  figure
+    [picture “One” 96 by 54][picture “Two” 48 by 80][picture “Three” 60 by 60]
+    figcaption
+      <strong Three together.>
+  figure
+    [picture “A name with a number” 72 by 54]
+  p
+    Some words, and then
+  figure
+    [picture “in the same line” 48 by 80]
+    figcaption
+      a caption after it.
+  ul
+    li
+      A picture in a list: [picture “listed” 96 by 54]
+  table
+    In a table |
+    [picture “in a table” 48 by 80] | beside it
+  blockquote
+    p
+      [picture “in a quotation” 96 by 54]
+  p
+    <[picture “that leads somewhere” 48 by 80]>(https://example.com/a_(b)?c=d&e=f)
+  p
+    The last words.

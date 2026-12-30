@@ -1,0 +1,22 @@
+article lost, once found
+  title: Lost
+  p
+    2021
+  p
+    The program is gone, and this is still all here.
+  figure excerpt
+    figcaption
+      <src/gone.js>(a file)
+    code from line 1:
+      // It was here.
+      function gone(){
+        return 'but not forgotten';
+      }
+  figure excerpt
+    figcaption
+      <src/gone.js>(a file)
+    code from line 1:
+      // It was here.
+  p
+    The last words.
+  files: src/gone.js (4)

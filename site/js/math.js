@@ -8,7 +8,8 @@ export const smooth=(a,b,v)=>{const x=unit((v-a)/(b-a));return x*x*(3-2*x)};
 
 // The same numbers every time, so that the place is the same place.
 export const rng=seed=>()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
-export const samples=Float32Array.from({length:65536},rng(748186));
+export const samples=new Float32Array(65536);
+for(let i=0,random=rng(748186);i<samples.length;i++)samples[i]=random();
 export function noise(x,y){
   const i=Math.floor(x),j=Math.floor(y),a=i&255,b=i+1&255,c=(j&255)*256,d=(j+1&255)*256;
   const f=x-i,g=y-j,u=f*f*(3-2*f),v=g*g*(3-2*g);

@@ -1,0 +1,54 @@
+article program
+  title: Program
+  p
+    2022
+  p
+    What it is.
+  figure excerpt
+    figcaption
+      <src/tide.js>(a file)
+    code from line 4:
+      // How high it is, from 0 to 1, so many hours after it was highest.
+      export function tide(hours){
+        const turn=hours/HOURS*2*Math.PI;
+        return .5+.5*Math.cos(turn);
+      }
+  figure excerpt
+    figcaption
+      <src/tide.js>(a file)
+    code from line 1:
+      // When the water is high.
+  figure excerpt
+    figcaption
+      <src/tide.js>(a file)
+    code from line 10:
+      export const high=tide(0);
+      export const low=tide(HOURS/2);
+      console.log(high>low?'<ebb>':'flood');
+  figure excerpt
+    figcaption
+      <src/tide.js>(a file)
+    code from line 1:
+      // When the water is high.
+      const HOURS=12.42;
+      
+      // How high it is, from 0 to 1, so many hours after it was highest.
+      export function tide(hours){
+        const turn=hours/HOURS*2*Math.PI;
+        return .5+.5*Math.cos(turn);
+      }
+      
+      export const high=tide(0);
+      export const low=tide(HOURS/2);
+      console.log(high>low?'<ebb>':'flood');
+  figure excerpt
+    code:
+      npm start
+  figure excerpt
+    code:
+      nothing said about it
+  figure live
+    drawn in code: vec3 picture(vec2 p){return vec3(.5+.5*sin(p.x*9.+time),.3,.2);}
+  p
+    What was learnt.
+  files: notes.md (1), src/tide.js (12)

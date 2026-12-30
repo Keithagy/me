@@ -14,7 +14,6 @@ import {THINGS,ALBUM,LAPTOP,TELEVISION,BRIEFCASE} from './things/index.js';
 import {TUBE} from './things/laptop.js';
 import {Scene,CELL} from './draw/scene.js';
 import {Prints} from './draw/prints.js';
-import {source} from './pages/page.js';
 import {Album} from './pages/album.js';
 import {Desk} from './pages/desk.js';
 import {Television} from './pages/show.js';
@@ -25,7 +24,7 @@ import {Address,named} from './address.js';
 import {Hand} from './hand.js';
 
 const {min,max,round,sin,exp}=Math,root=document.documentElement,stage=document.querySelector('main'),canvas=stage.querySelector('canvas');
-const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+const motion=matchMedia('(prefers-reduced-motion: reduce)'),calm=()=>motion.matches;
 // This many pixels at the edge of every page are left as they are drawn on its thing. What
 // is written is laid over the rest.
 const RIM=5;
@@ -45,10 +44,8 @@ const holds=[Album,Desk,Television,Letter].map((make,i)=>sections[i]&&make(secti
 },prints));
 const names=sections.map(s=>s?.querySelector('h2').textContent||''),set=holds[TELEVISION];
 holds.forEach((h,i)=>{if(h){h.el.classList.add('held');h.el.inert=true;h.el.setAttribute('role','region');h.el.setAttribute('aria-label',names[i]);document.body.append(h.el)}});
-// The two loose photographs are the first and last of the newest essay.
-const shots=[...sections[ALBUM]?.querySelector('article')?.querySelectorAll('figure img')||[]],loose=[shots.length>1&&shots.at(-1),shots[0]];
-
-const afloat=new Afloat(holds.map(Boolean),loose.map(Boolean)),journey=new Journey(afloat),address=Address(journey,holds),flock=Flock();
+const album=holds[ALBUM];
+const afloat=new Afloat(holds.map(Boolean),album?.loose.map(Boolean)||[]),journey=new Journey(afloat),address=Address(journey,holds),flock=Flock();
 const site={journey,afloat,holds,names,calm,visit,leave,lean,pause,ready:false,reading:false,narrow:false};
 const hand=Hand(stage,site);
 let gl,scene,land,shot,w=0,h=0,elapsed=0,clock=0,frames=0,lit=[0,0,0,0];
@@ -103,6 +100,7 @@ function stale(i){
 // Leans in to a picture, whose middle goes to the middle of the page, or back.
 function lean(img){
   if(img){
+    album.stay();
     const r=img.getBoundingClientRect(),{scale,rect:[x,y,wide,high]}=afloat.faces[ALBUM],room=site.narrow?.995:.93,k=min(w*room/r.width,h*room/r.height);
     const cx=w/2-(r.left+r.width/2-x-wide/2)*k,cy=h/2-(r.top+r.height/2-y-high/2)*k;
     journey.closer={scale:scale*k,rect:[cx-wide*k/2,cy-high*k/2,wide*k,high*k]};
@@ -186,9 +184,9 @@ function render(){
     b.covered=over===i&&i!==TELEVISION&&!journey.closer&&performance.now()-since>300;
   });
   const idle=!passage&&!journey.closer&&frames%4===0&&journey.still&&bodies.every(b=>Math.abs(b.vy)<.02);
-  const {turning=false,open=[-1,-1,-1,-1],flat_=[0,0,0,0],bend=0}=holds[ALBUM]?.look(idle)||{};
+  const {turning=false,open=[-1,-1,-1,-1],flat_=[0,0,0,0],bend=0}=site.ready&&album?.look(idle,journey.at>0)||{};
   bodies[ALBUM].turning=turning;
-  const awake=set?.look({close:here===TELEVISION&&(!passage||passage.t>passage.long*.5),near:bodies[TELEVISION].close,reading:near[TELEVISION],time:clock})||0;
+  const awake=set?.look({visible:walked>0||bodies[TELEVISION].murk,close:here===TELEVISION&&(!passage||passage.t>passage.long*.5),near:bodies[TELEVISION].close,reading:near[TELEVISION],time:clock})||0;
   // The two screens light what is in front of them.
   const lamps=[LAPTOP,TELEVISION].map(i=>{const {at,facing,power}=things[i].lamp,b=bodies[i];return {at:[...b.put(at),power*b.size**2*up[i]],facing:apply(b.pose,facing)}});
   const {scale,rect:[,,,high]}=faces[LAPTOP],half=high/2/scale,warm=[255,168,92],pale=[250,236,205],cold=[118,160,205];
@@ -272,14 +270,17 @@ addEventListener('resize',()=>{clearTimeout(settled);settled=setTimeout(()=>{if(
 async function setup(){
   gl=canvas.getContext('webgl2',{alpha:false,depth:true,antialias:true,stencil:false,powerPreference:'low-power'});
   if(!gl?.getExtension('EXT_color_buffer_float'))throw Error('This cannot be drawn on here');
+  // Whoever comes by a link to a piece of work has that sent for first.
+  const [thing,place]=address.find(address.now.name)||[],asked=holds[thing]?.send?.(place.k);
+  // Fetch the prints while the fonts arrive and the graphics card prepares the scene.
+  album?.fetchPhotos();
+  await markFont;
   scene=Scene(gl);Object.assign(prints,Prints(scene.g));
+  await fonts;
   resize();
-  // The pages that lie open, and the photographs beside them.
-  await Promise.all([holds[ALBUM]?.prepare(),...loose.map(async(img,i)=>{
-    if(!img)return;
-    const photo=new Image();
-    photo.src=await source(img.getAttribute('src'));await photo.decode();prints.photo(i,photo);
-  })]);
+  await album?.prepare();
+  // If it is slow, its thing opens at the newest, and goes on from there when it comes.
+  if(asked)await Promise.race([asked,new Promise(done=>setTimeout(done,3000))]);
 }
 // The grain of the paper everything is printed on.
 function paper(size=192){
@@ -299,14 +300,16 @@ window.estuary={
   run(seconds){for(let i=round(seconds*60);i>0;i--)step(1/60)},
   look(){frames=0;render()}
 };
-Promise.all(['500 16px Plex','italic 500 40px Reed','400 18px Text','italic 400 18px Text'].map(f=>document.fonts.load(f))).catch(()=>{}).then(async()=>{
-  await setup();
+// The marks only need Plex. The other faces are needed when we lay out the pages.
+const markFont=document.fonts.load('500 16px Plex').catch(()=>{});
+const fonts=Promise.all(['italic 500 40px Reed','400 18px Text','italic 400 18px Text'].map(f=>document.fonts.load(f))).catch(()=>{});
+setup().then(()=>{
   // If the graphics card drops everything, start again from nothing.
   canvas.addEventListener('webglcontextlost',e=>e.preventDefault());
   canvas.addEventListener('webglcontextrestored',()=>setup().then(resume));
-  // Draw both ends of the walk before the clock starts, so that nothing is prepared on the way.
-  for(const at of [LENGTH,wanted()]){jump(at);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4))}
+  // resize already drew the landing view. Only replace it if the browser restored a scroll.
   site.ready=window.begun=true;
+  if(wanted())jump(wanted());
   if(location.hash||history.state)follow();
   resume();
 }).catch(error=>{

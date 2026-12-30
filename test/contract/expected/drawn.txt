@@ -1,0 +1,6 @@
+article drawn
+  title: Drawn
+  p
+    2018
+  figure live
+    drawn in code: vec3 picture(vec2 p){return vec3(noise(p*8.),near,ease(-1.,1.,p.y));}

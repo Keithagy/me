@@ -40,6 +40,16 @@ function words(node,style){
     put(end);
   }
 }
+// The dash or the number of a line in a list, which stands beside it and is not in the page.
+function bullet(el,style){
+  const list=el.parentElement,first=document.createTreeWalker(el,4,{acceptNode:n=>n.data.trim()?1:3}).nextNode(),said=style.listStyleType;
+  if(!first||said==='none')return;
+  range.selectNodeContents(first);
+  const [at]=range.getClientRects(),text=list.localName==='ol'?list.start+[...list.children].indexOf(el)+'. ':said.replace(/^"|"$/g,'');
+  if(!at||misses(at))return;
+  ctx.font=fontOf(style);ctx.fillStyle=getComputedStyle(el,'::marker').color;
+  ctx.fillText(text,el.getBoundingClientRect().left-ctx.measureText(text).width,at.top+rise(ctx.font));
+}
 function mark(el,whole){
   const style=getComputedStyle(el),r=el.getBoundingClientRect();
   // Columns run on to the side of the box they are in.
@@ -47,13 +57,14 @@ function mark(el,whole){
   const alpha=ctx.globalAlpha,held=/hidden|auto|clip|scroll/.test(style.overflowX+style.overflowY),fill=(colour,...rect)=>{ctx.fillStyle=colour;ctx.fillRect(...rect)};
   ctx.globalAlpha*=style.opacity;
   const {backgroundColor:ground}=style,{left,top,right,bottom,width,height}=r,[a,b,c,d]=['Top','Right','Bottom','Left'].map(k=>style['border'+k+'Style']==='none'?0:parseFloat(style['border'+k+'Width']));
-  const lined=style.textDecorationLine==='underline',inline=style.display==='inline'&&(lined||!clear(ground)),rects=inline?[...el.getClientRects()]:[r];
+  const lined=style.textDecorationLine==='underline',struck=style.textDecorationLine==='line-through',inline=style.display==='inline'&&(lined||struck||!clear(ground)),rects=inline?[...el.getClientRects()]:[r];
   if(!clear(ground))for(const q of rects)fill(ground,q.left,q.top,q.width,q.height);
   if(a)fill(style.borderTopColor,left,top,width,a);
   if(b)fill(style.borderRightColor,right-b,top,b,height);
   if(c)fill(style.borderBottomColor,left,bottom-c,width,c);
   if(d)fill(style.borderLeftColor,left,top,d,height);
-  if(inline&&lined)for(const q of rects)fill(style.color,q.left,q.top+rise(fontOf(style))+parseFloat(style.fontSize)*.2,q.width,1);
+  if(inline&&(lined||struck)&&el.textContent.trim())for(const q of rects)fill(style.color,q.left,q.top+rise(fontOf(style))+parseFloat(style.fontSize)*(lined?.2:-.24),q.width,1);
+  if(style.display==='list-item')bullet(el,style);
   const {localName:kind}=el;
   if(kind==='img'?el.complete&&el.naturalWidth:kind==='canvas'?el.width:kind==='video'&&el.readyState>1){ctx.imageSmoothingQuality='high';ctx.drawImage(el,left+d,top+a,width-b-d,height-a-c)}
   if(held){ctx.save();ctx.beginPath();ctx.rect(left,top,width,height);ctx.clip()}

@@ -1,0 +1,10 @@
+{
+ "what this is": "What lost.md shows of its program. It is used if the program moves, changes or is lost. Keep it with the writing.",
+ "quotes": {
+  "src/gone.js \"function gone\"": {"name": "src/gone.js", "line": 2, "text": ["function gone(){", "  return 'but not forgotten';", "}"]},
+  "src/gone.js:1": {"name": "src/gone.js", "line": 1, "text": ["// It was here."]}
+ },
+ "files": {
+  "src/gone.js": ["// It was here.", "function gone(){", "  return 'but not forgotten';", "}"]
+ }
+}

@@ -1,0 +1,16 @@
+article recording, once song
+  title: Recording
+  p
+    2019
+  figure
+    [recording “A recording, with its own picture”]
+  figure live
+    drawn in code: // It has a function of its own.
+      float wave(float x){return sin(x*6.+time)*loud;}
+      vec3 picture(vec2 p){return vec3(bell((p.y-wave(p.x))*12.));}
+  p
+    Its notes.
+  figure
+    [recording “A second recording, without one”]
+  p
+    And its notes.

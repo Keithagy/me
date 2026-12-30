@@ -1,0 +1,15 @@
+article film, dense
+  title: Film
+  p
+    Someone 2020
+  figure
+    [film “A film of nothing much” 64 by 48, silent]
+  p
+    Its notes, with <strong strong> words.
+  table
+    |
+    Length | one second
+  figure
+    [picture “Another piece in the same file, a photograph” 80 by 60]
+  p
+    What there is to say about that.

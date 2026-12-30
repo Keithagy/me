@@ -77,7 +77,8 @@ export function Hand(stage,site){
   // ---- The wheel. One push turns one page. Everything else that can be scrolled scrolls
   // by itself. Scrolling brought you here, so scrolling back past the beginning of
   // anything takes you to the water again. It has to be meant: a push that starts there.
-  const beginning=t=>front()&&!paged()&&!t.closest?.('.rail')&&held().scroller.scrollTop<=0;
+  // Where more is still to come before it, that is not the beginning.
+  const beginning=t=>front()&&!paged()&&!t.closest?.('.rail')&&!held().before&&held().scroller.scrollTop<=0;
   let pushed=0,latest=0,peak=0,spent=false,pulled=null;
   addEventListener('wheel',e=>{
     if(site.reading||!front()||e.ctrlKey)return;

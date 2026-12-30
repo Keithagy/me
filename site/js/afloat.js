@@ -20,7 +20,7 @@ export class Afloat{
   resize({w,h,ratio,narrow},tip){
     const cam=this.seat=camera(SEAT,tip,ratio),were=this.bodies;
     this.things=all.map(t=>({...t,...t.fit?.({w,h,narrow})}));
-    this.bodies=[];
+    this.bodies=[];this.solids=null;
     for(const [i,t] of this.things.entries()){
       let at,size;
       if(i<THINGS.length){
@@ -77,7 +77,9 @@ export class Afloat{
   // Everything where it would come to rest, on flat water: for moving about while time
   // stands still, or when motion is not wanted.
   still(walked,near,eye){
-    this.ask(walked,near,.9);this.pond.clear();
+    this.ask(walked,near,.9);
+    // With reduced motion the same flat water can stay on the graphics card.
+    if(!this.pond.flat)this.pond.clear();
     for(const b of this.bodies)b.rest();
     this.trod=eye[2];
   }
@@ -94,13 +96,28 @@ export class Afloat{
   }
   // Which of the four is on a line of sight, or -1. `out(x,y)` is that line.
   hit(eye,d,near){
+    // A finger sends several rays through one view. Only turning the album's pages
+    // flat or opening the case changes the shapes in their own coordinates.
+    const flat=near[ALBUM],ajar=this.ajar(near);
+    if(!this.solids||flat!==this.flat||ajar!==this.lid){
+      this.solids=this.things.map((t,i)=>{
+        const parts=t.solids(t,flat,ajar),radius=max(...parts.map(p=>p.radius))*this.bodies[i].size;
+        return {parts,radius};
+      });
+      this.flat=flat;this.lid=ajar;
+    }
     // Where the water is, and the little way you can see into it.
     let best=d[1]<0?(eye[1]+.028)/-d[1]:Infinity,which=-1;
-    this.bodies.forEach((b,i)=>{
-      if(!this.there[i])return;
+    const [dx,dy,dz]=d,dd=dx*dx+dy*dy+dz*dz;
+    for(let i=0;i<this.bodies.length;i++){
+      if(!this.there[i])continue;
+      // The nearest point on the visible ray must be within reach of the thing.
+      const b=this.bodies[i],{parts,radius}=this.solids[i],x=b.at[0]-eye[0],y=b.y-eye[1],z=b.at[2]-eye[2];
+      const at=min(best,max(0,(x*dx+y*dy+z*dz)/dd));
+      if((x-at*dx)**2+(y-at*dy)**2+(z-at*dz)**2>radius*radius)continue;
       const o=b.into(eye),q=b.along(d);
-      for(const solid of this.things[i].solids(this.things[i],near[0],this.ajar(near))){const t=solid(o,q)*b.size;if(t<best){best=t;which=own(i)}}
-    });
+      for(const solid of parts){const t=solid(o,q)*b.size;if(t<best){best=t;which=own(i)}}
+    }
     return which;
   }
 }

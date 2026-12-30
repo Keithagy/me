@@ -1,6 +1,8 @@
 # How the scene is made
 
-[build](../build) turns `content` into one plain HTML page and puts it with what is in this folder. [index.html](index.html) is the frame it goes in. The scene takes the work from that page, so there is no second copy to keep in step. All of the script becomes one file, `site.js`.
+[build](../build) turns `content` into plain HTML pages and puts them with what is in this folder. [index.html](index.html) is the frame of the landing page, and [page.html](page.html) of the others. [words.js](../build/words.js) reads the markdown, [source.js](../build/source.js) the programs, and [kept.js](../build/kept.js) remembers what was shown of them. The scene takes the work from those pages, so there is no second copy to keep in step. All but the newest of each kind are only named on the landing page. The rest of one is taken from its own page when someone comes near it, and nothing is opened before it is here (`Arrivals` in [page.js](js/pages/page.js)). On the television, what comes above the piece that is on must not move it (`wind` in [show.js](js/pages/show.js)). All of the script becomes one file, `site.js`.
+
+The plain page keeps the full pictures. [page.js](js/pages/page.js) makes copies for the scene in a template, where the browser leaves the pictures alone until they are needed. On a web host the first and last photographs of the newest essay have smaller prints for the view from the bank. The first step towards the water starts loading the originals, a few at a time, so that no writing has to wait behind them. The contents of the album have small covers. The little movement of the camera when left alone costs no extra photographs.
 
 **The place.** It knows nothing of pages or pictures, and runs without a browser.
 
@@ -23,6 +25,8 @@
 |---|---|
 | [draw/scene.js](js/draw/scene.js) | Draws one moment of it, pass by pass |
 | [draw/shaders](js/draw/shaders) | `sky`, `sea`, `print` (sky and water, in marks), `thing`, `reed` and `fly` |
+| [measure.glsl](js/draw/shaders/measure.glsl) | How large a mark is at each distance and where it can split |
+| [slopes.glsl](js/draw/shaders/slopes.glsl) | How steeply the water tilts under a mark or a floating thing |
 | [draw/marks.js](js/draw/marks.js) | The eight marks everything is printed with |
 | [draw/prints.js](js/draw/prints.js) | What is on the things: prints of pages, photographs, the television |
 | [draw/screen.js](js/draw/screen.js) | Pictures drawn in code |
@@ -42,6 +46,21 @@
 | [address.js](js/address.js) | The address, and going back |
 | [main.js](js/main.js) | Puts it all together, and keeps the time |
 
+## What changes in a frame
+
+The water and the bodies floating on it need each other's answers at every step. They stay together on the CPU. The height of the water and how glassy it is share one array. When either changes, the renderer sends that array to the graphics card in one go. The card takes the slopes from neighbouring heights. With reduced motion the same flat surface can stay there.
+
+Because the camera always faces the far bank, the distance used to size a mark is the same across a row. The card measures each half row once for the current view. Near a split, each mark still has its own threshold. Elsewhere an entire row can skip looking for new marks. Two neighbouring weights share one texture lookup, so a mark keeps both its angle and its weight between steps of the printed sheet.
+
+## What must not change
+
+How the site looks can change completely. What someone has written cannot, and neither can what it comes to: [What stays](../README.md#what-stays) is a promise to them. It is kept like this.
+
+* [test/contract](../test/contract) has a sample of everything that can be written. `expected` is what each says, in words, with nothing about how it looks, and `pictures` is what drawings in code look like. Add samples for whatever is new: run the tests once, and read what they put there. Never change one that is there. If it fails, it is the site that has to give. ✓
+* [screen.glsl](js/draw/shaders/screen.glsl) is all that a `glsl picture` is given. It stands alone, so that no other shader can change it, and nothing is ever added to it, because a new name could be one that an old picture has for something of its own. Whatever is wanted next is called `glsl picture 2`, and goes beside it. ✓
+* What is wrong in a file is an error, with the line. What goes wrong round it later, in a program or another piece, is a note. A build takes the place of the last one only when all of it is there. ✓
+* [test/help/hostile.js](../test/help/hostile.js) makes up awkward writing from a number, and it has to arrive whole or be turned down with a reason. After changing anything in `build`, try more of it: `HOSTILE=1-30 node --test test/hostile.test.js`. ✓
+
 ## The rules
 
 Nothing is placed on the screen. Everything is somewhere, and how it looks follows from where it is and what is near it. Those marked ✓ are checked by `npm test`.
@@ -58,7 +77,7 @@ Nothing is placed on the screen. Everything is somewhere, and how it looks follo
 10. **One body of water.** Things push it and ride on it. Going up or down through the surface, a thing lifts the water, draws it along its whole outline and lets it go in surges, and each goes out as a ring (`hold` in world/pond.js). ✓
 11. **Nothing comes from nowhere, or goes there.** Just under the surface a thing is still to be seen, and the deeper it is the less there is of it. ✓ A kind of work with nothing in it stays on the bottom.
 12. **Quiet.** Nothing overshoots or jumps. ✓ At rest things only breathe.
-13. **What is written is there before you are.** A print of every page is on its thing all along, and when you arrive the page itself is laid over it, to the pixel. ✓ So anything `proof.js` cannot print (it knows words, pictures, plain grounds and rules) would vanish when you leave.
+13. **What is written is there before you are.** A print of every page is on its thing all along, and when you arrive the page itself is laid over it, to the pixel. ✓ So anything `proof.js` cannot print (it knows words, pictures, plain grounds, rules, and the dashes and numbers of lists) would vanish when you leave.
 
 With reduced motion the scene slows down, the water lies flat, things rest where they float, films wait to be asked, and going to a thing or back is a dissolve from one view to the other. ✓
 
@@ -73,8 +92,9 @@ A block marked `glsl picture` is drawn live, among the writing about a program o
 | `time` | Seconds |
 | `near` | 0 from across the water, 1 in front of it |
 | `loud` | How loud the recording is, from 0 to 1 |
-| `px` | The size of a pixel, for soft edges |
+| `px`, `frame` | The size of a pixel, for soft edges, and how far the picture goes to the right and up |
 | `sq`, `sat`, `ease(a,b,x)`, `bell` | A square, a clamp to 0 and 1, a smooth step, a bell curve |
-| `noise(vec2)`, `box(vec2,vec2)`, `TAU` | Smooth noise, the distance to a rectangle, a full turn |
+| `noise(vec2)`, `hash(vec2,int)`, `box(vec2,vec2)` | Smooth noise, a number by chance for every square and every `int`, the distance to a rectangle |
+| `tone(vec3)`, `TAU` | How light a colour is, a full turn |
 
 [In passing](../content/code/in-passing.md) has one among its writing and [Ebb](../content/audiovisual/ebb/index.md) goes with a recording. A mistake leaves the screen dark, and the browser's console says which line.

@@ -1,0 +1,15 @@
+article letter, once hello
+  heading 1: A Name
+  p
+    Some words, and
+  figure
+    [picture “you, somewhere” 50 by 60]
+    figcaption
+      is not alone.
+  figure small
+    [picture “You, somewhere” 50 by 60]
+  p
+    Write to me: <a@example.com>(mailto:a@example.com)
+  ---
+  p
+    On another sheet.

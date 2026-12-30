@@ -78,7 +78,15 @@ export class Body{
     const k=this.size/o.size,f=o.free;
     Object.assign(this,{y:o.y*k,vy:o.vy*k,turn:o.turn,spin:o.spin,line:o.line*k,film:o.film*k,damp:o.damp*k,free:{...f,y:f.y*k,vy:f.vy*k}});
   }
-  get pose(){return turned(...this.turn)}
+  // The water, pointer and several drawing passes need the very same rotation.
+  get pose(){
+    const [yaw,lean,roll]=this.turn;
+    if(this.yaw!==yaw||this.lean!==lean||this.roll!==roll){
+      this.yaw=yaw;this.lean=lean;this.roll=roll;
+      this.rotation=turned(yaw,lean,roll);
+    }
+    return this.rotation;
+  }
   get spot(){return [this.at[0],this.y,this.at[2],this.size]}
   // From a place on it to a place in the world and back, a direction seen from it, and the
   // corners of its hull in the world.

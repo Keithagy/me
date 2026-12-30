@@ -1,0 +1,60 @@
+article writing, dense
+  title: Writing: all of it
+  p
+    2023
+  p
+    First paragraph, <em leaning>, <strong strong>, <em <strong both>>, <del gone>, <code code <b>>, and a line / that is broken. 1 < 2 & 3 > 2, © é, *not leaning*, 100%, $& $1.
+  heading 1: First
+  heading 1: Second
+  heading 2: Third
+  heading 3: Fourth
+  heading 3: Fifth
+  heading 3: Sixth
+  heading 1: Underlined with equals
+  p
+    A line with dashes straight under it is not a heading
+  ---
+  ul
+    li
+      one
+    li
+      two
+      ul
+        li
+          p
+            two and a half
+          p
+            with a second paragraph
+    li
+      ☑ done
+    li
+      ☐ not done
+  ol from 3
+    li
+      three
+    li
+      four
+  blockquote
+    p
+      A quotation.
+    blockquote
+      p
+        In a quotation.
+  table
+    Left | Middle | Right
+    a | b | c | d
+  p
+    To <a piece>(#pictures), to <one by its old name>(#pictures), to <a file of a program>(#program/src/tide.js), to <the letter>(#letter), to <https://example.com>(https://example.com), to <www.example.com>(http://www.example.com), by <mail>(mailto:a@example.com), <by reference>(https://example.com/ref “A title”).
+  p
+    Press <kbd Ctrl>, H<sub 2>O, x<sup 2>, <mark marked>, <small small>, <abbr title “Hypertext” HTML>, one / two.
+  figure excerpt
+    code:
+      ![not a picture](some file.jpg) <div> </article>
+  figure excerpt
+    code:
+      set in by four
+  p
+    Tide 潮汐 المد والجزر 🌊👩‍🚀 é é — “quoted” … end.
+  ---
+  p
+    The last words.

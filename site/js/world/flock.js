@@ -8,14 +8,30 @@ const random=rng(314157),gaussian=()=>{
   const radius=Math.sqrt(-2*Math.log(1-random()));
   return Math.min(3.8,Math.max(-3.8,radius*sin(TAU*random())));
 };
-const birds=Array.from({length:12800},(_,i)=>({
-  u:random(),v:gaussian(),d:gaussian(),wander:random()*TAU,beat:random()*TAU,rate:26+(random()*15|0),
-  scale:.55+random()*.6+(i%41===0?1.15:0),flock:i%4
-}));
+// Birds share the same clocks and just fifteen wing speeds. Store each bird's
+// fixed phase as sine and cosine, so a rotation at each speed serves the whole flock.
+const COUNT=12800,STATIONS=256,PARTS=7,LOW=26,HIGH=40;
+const field=()=>new Float64Array(COUNT),station=new Uint16Array(COUNT),rate=new Uint8Array(COUNT);
+const along=field(),up=field(),depth=field(),wander=field(),scale=field(),between=field(),starY=field();
+const cosWander=field(),sinWander=field(),cosBeat=field(),sinBeat=field();
+const cosSlant=field(),sinSlant=field(),cosFlap=field(),sinFlap=field();
+for(let i=0;i<COUNT;i++){
+  const u=random(),v=gaussian(),d=gaussian(),w=random()*TAU,beat=random()*TAU;
+  const slant=u*18+w,flap=beat+u*4;
+  along[i]=u;up[i]=v;depth[i]=d;wander[i]=w;
+  rate[i]=LOW+(random()*(HIGH-LOW+1)|0);scale[i]=.55+random()*.6+(i%41===0?1.15:0);
+  // Its two stations, and how far it lies between them.
+  const at=u*STATIONS,j=floor(at);
+  station[i]=(i%4*(STATIONS+1)+j)*PARTS;between[i]=at-j;
+  cosWander[i]=cos(w);sinWander[i]=sin(w);cosBeat[i]=cos(beat);sinBeat[i]=sin(beat);
+  cosSlant[i]=cos(slant);sinSlant[i]=sin(slant);cosFlap[i]=cos(flap);sinFlap[i]=sin(flap);
+  starY[i]=.31+.30*cosWander[i]+.09*v;
+}
 
 // Four overlapping streams follow the same front at different depths. The flow is worked
 // out at 256 stations, and the birds between two of them are carried by both.
-const STATIONS=256,PARTS=7,stream=new Float32Array((STATIONS+1)*4*PARTS);
+const stream=new Float32Array((STATIONS+1)*4*PARTS);
+const flow=(n,f)=>(1-f)*stream[n]+f*stream[n+PARTS];
 function gather(t,slow,portrait){
   const cx=.49+.082*sin(slow*2+.5),cy=.275+.045*sin(slow*3-.35),width=(portrait?.81:.685)+.08*cos(2*slow);
   const roll=.5+.5*sin(slow*3+.4),bank=.55*cos(slow*2+.75),aspect=portrait?.82:1;
@@ -41,41 +57,51 @@ function gather(t,slow,portrait){
 export const SHADOW=[144,64];
 export function Flock(){
   const shadow=new Float32Array(SHADOW[0]*SHADOW[1]);
+  const wingSin=new Float64Array(HIGH+1),wingCos=new Float64Array(HIGH+1);
   let cols,rows,ink,count,portrait;
   // Spread over the four nearest cells, so that a wing moves without snapping.
-  function spread(x,y,put){
+  // A star has no slant and adds only light.
+  function put(k,w,much,slant,flap){
+    w*=much;
+    if(slant===undefined)ink[k+3]+=w;
+    else{ink[k]+=w;ink[k+1]+=w*slant;ink[k+2]+=w*flap}
+  }
+  function spread(x,y,much,slant,flap){
     const gx=x*cols-.5,gy=y*rows-.5,ix=floor(gx),iy=floor(gy);
     if(ix<0||iy<0||ix>=cols-1||iy>=rows-1)return false;
-    const fx=smooth(0,1,gx-ix),fy=smooth(0,1,gy-iy),k=4*(iy*cols+ix);
-    put(k,(1-fx)*(1-fy));put(k+4,fx*(1-fy));put(k+4*cols,(1-fx)*fy);put(k+4*cols+4,fx*fy);
+    const fx=smooth(0,1,gx-ix),fy=smooth(0,1,gy-iy),k=4*(iy*cols+ix),below=k+4*cols;
+    put(k,(1-fx)*(1-fy),much,slant,flap);put(k+4,fx*(1-fy),much,slant,flap);
+    put(below,(1-fx)*fy,much,slant,flap);put(below+4,fx*fy,much,slant,flap);
     return true;
   }
   return {
     shadow,get ink(){return ink},
-    resize(land){({cols,rows}=land);ink=new Float32Array(cols*rows*4);portrait=land.ratio<=1;count=land.ratio<1?7800:12800},
+    resize(land){({cols,rows}=land);ink=new Float32Array(cols*rows*4);portrait=land.ratio<=1;count=land.ratio<1?7800:COUNT},
     fly({roost,stars,starDrift,flight,banking}){
-      const t=TAU*(flight%3);
+      const t=TAU*(flight%3),s1=sin(t),c1=cos(t);
       ink.fill(0);shadow.fill(0);
       // The stars drift together, and each twinkles by itself.
       if(stars>0)for(let i=0;i<count;i+=5){
-        const b=birds[i],shine=stars*(.41+.59*sq(sin(t+b.beat)));
-        spread(b.u*1.2-.1+starDrift,.31+.30*cos(b.wander)+.09*b.v+.14*starDrift*(b.u-.5),(k,w)=>{ink[k+3]+=shine*w});
+        const shine=stars*(.41+.59*sq(s1*cosBeat[i]+c1*sinBeat[i]));
+        spread(along[i]*1.2-.1+starDrift,starY[i]+.14*starDrift*(along[i]-.5),shine);
       }
       if(roost===1)return;
       gather(t,banking,portrait);
-      const density=cols*rows/count*.157*sq(1-roost),span=.49-.23*roost,middle=.395+.155*roost;
+      const s2=sin(2*t),c2=cos(2*t),s3=sin(3*t),c3=cos(3*t);
+      for(let r=LOW;r<=HIGH;r++){wingSin[r]=sin(r*t);wingCos[r]=cos(r*t)}
+      const active=sq(1-roost),density=cols*rows/count*.157*active,span=.49-.23*roost,middle=.395+.155*roost;
       for(let i=0;i<count;i++){
-        const b=birds[i],at=b.u*STATIONS,j=at|0,f=at-j,n=(b.flock*(STATIONS+1)+j)*PARTS;
-        const flow=k=>(1-f)*stream[n+k]+f*stream[n+k+PARTS];
-        const run=cos(2*t+b.wander),v=b.v+.18*run,z=b.d+.17*sin(t*3+b.beat);
-        const x=.307+(flow(0)+v*flow(2)+z*flow(3)+.009*run+.012*b.d-.5)*span;
-        const y=middle+(flow(1)+v*flow(4)+z*flow(5)+.008*sin(b.wander+3*t+v*1.4)-.28)*span;
+        const n=station[i],f=between[i];
+        const run=c2*cosWander[i]-s2*sinWander[i],v=up[i]+.18*run,z=depth[i]+.17*(s3*cosBeat[i]+c3*sinBeat[i]);
+        const x=.307+(flow(n,f)+v*flow(n+2,f)+z*flow(n+3,f)+.009*run+.012*depth[i]-.5)*span;
+        const y=middle+(flow(n+1,f)+v*flow(n+4,f)+z*flow(n+5,f)+.008*sin(wander[i]+3*t+v*1.4)-.28)*span;
         if(y>.66)continue;
-        const flap=sin(b.beat+b.rate*t+b.u*4),slant=flow(6)+.28*sin(b.u*18+b.wander+t*3)+.19*b.v;
-        const much=density*b.scale*(1.08+.17*b.d)*(.89-.22*flap);
-        if(!spread(x,y,(k,w)=>{w*=much;ink[k]+=w;ink[k+1]+=w*slant;ink[k+2]+=w*flap}))continue;
+        const flap=wingSin[rate[i]]*cosFlap[i]+wingCos[rate[i]]*sinFlap[i];
+        const slant=flow(n+6,f)+.28*(s3*cosSlant[i]+c3*sinSlant[i])+.19*up[i];
+        const much=density*scale[i]*(1.08+.17*depth[i])*(.89-.22*flap);
+        if(!spread(x,y,much,slant,flap))continue;
         const cx=SHADOW[0]*x|0,cy=92*y|0;
-        if(cx>=0&&cx<SHADOW[0]&&cy>=0&&cy<SHADOW[1])shadow[cy*SHADOW[0]+cx]+=.035*sq(1-roost);
+        if(cx>=0&&cx<SHADOW[0]&&cy>=0&&cy<SHADOW[1])shadow[cy*SHADOW[0]+cx]+=.035*active;
       }
     }
   };

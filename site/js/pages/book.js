@@ -40,7 +40,9 @@ function hang(images,width,height){
 
 export class Book{
   pages=0;
-  constructor({name,title,flow}){Object.assign(this,{name,title,flow,html:flow.innerHTML})}
+  flow=null;                   // until what is in it is here
+  constructor(about){Object.assign(this,about)}
+  bind(flow){Object.assign(this,{flow,html:flow.innerHTML,m:null})}
   get box(){return this.flow.getBoundingClientRect()}
   // Which page something starts on, and where it ends.
   column(node){return round((node.getBoundingClientRect().left-this.box.left)/this.m.stride)}

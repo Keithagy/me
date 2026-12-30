@@ -17,7 +17,8 @@ const smooth=(a,b,v)=>{const x=Math.min(1,Math.max(0,(v-a)/(b-a)));return x*x*(3
 // and what else is worth keeping. `recipe` changes whenever `make` does.
 const underway=new Map();
 function once(source,recipe,make){
-  if(!underway.has(source))underway.set(source,(async()=>{
+  const one=recipe+' '+source;
+  if(!underway.has(one))underway.set(one,(async()=>{
     const {size,mtimeMs}=await stat(source),base=path.join(cache.dir,createHash('sha1').update([source,size,mtimeMs,recipe].join()).digest('hex').slice(0,16));
     let made;
     try{made=JSON.parse(await readFile(base+'.json','utf8'))}catch{
@@ -26,8 +27,8 @@ function once(source,recipe,make){
       await writeFile(base+'.json',JSON.stringify(made));
     }
     return {base,...made};
-  })().finally(()=>underway.delete(source)));
-  return underway.get(source);
+  })().finally(()=>underway.delete(one)));
+  return underway.get(one);
 }
 // Encoding takes the whole computer, so it is done one file at a time.
 let queue=Promise.resolve();
@@ -46,6 +47,23 @@ const picture=source=>once(source,'picture 3',async base=>{
   // water. How flat: between its darkest and lightest tenths.
   const {data,info}=await sharp(base+ending).resize({width:256,height:256,fit:'inside'}).greyscale().raw().toBuffer({resolveWithObject:true}),tones=data.filter((_,i)=>i%info.channels===0).sort();
   return {ending,width,height,lift:+(1-smooth(15,60,tones[tones.length*.9|0]-tones[tones.length*.1|0])).toFixed(2)};
+});
+// On the water the two loose prints are only 384 pixels square. Leave room for the
+// middle to be cut out of each, and for the same picture to lie open in the album.
+export const print=source=>once(source,'print 2',async base=>{
+  const photo=sharp(source),{width,height}=await photo.metadata(),edge=Math.max(640,Math.ceil(384*Math.max(width/height,height/width)));
+  if(edge>=Math.max(width,height))return {};
+  const ending='.print.jpg';
+  const {size}=await photo.resize({width:edge,height:edge,fit:'inside'}).jpeg({quality:90,mozjpeg:true}).toFile(base+ending);
+  return size<(await stat(source)).size?{ending}:{};
+});
+// In the contents of the album a photograph is never more than 230 points across. All of
+// them are on one page, and must not stand in the way of the essay that is asked for there.
+export const cover=source=>once(source,'cover 1',async base=>{
+  const photo=sharp(source),{width,height}=await photo.metadata();
+  if(Math.max(width,height)<=480)return {};
+  await photo.resize({width:480,height:480,fit:'inside'}).jpeg({quality:84,mozjpeg:true}).toFile(base+'.cover.jpg');
+  return {ending:'.cover.jpg'};
 });
 // Films are only encoded again if a browser could not play them, or they are far larger
 // than the television. Either way they lose their metadata. With each goes a still, and a

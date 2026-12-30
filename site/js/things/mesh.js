@@ -102,18 +102,30 @@ export class Shape{
 
 // ---- Where something is, for a hand to find it. Blocks and rods stand in for the real
 // surfaces and are never far from them. Each says how far along a line of sight it is.
-export const block=(c,h,lean=0)=>(o,d)=>{
-  const k=cos(lean),n=sin(lean),flat=v=>[v[0],v[1]*k+v[2]*n,v[2]*k-v[1]*n],p=flat(add(o,c,-1)),q=flat(d);
-  let near=0,far=Infinity;
-  for(let i=0;i<3;i++){
-    if(abs(q[i])<1e-9){if(abs(p[i])>h[i])return Infinity;continue}
-    const a=(-h[i]-p[i])/q[i],b=(h[i]-p[i])/q[i];
-    near=max(near,min(a,b));far=min(far,max(a,b));
+// Each part also says how far it can reach from the thing's middle in any direction.
+export function block(c,h,lean=0){
+  const k=cos(lean),n=sin(lean),flat=(x,y,z)=>[x,y*k+z*n,z*k-y*n];
+  function hit(o,d){
+    const p=flat(o[0]-c[0],o[1]-c[1],o[2]-c[2]),q=lean?flat(d[0],d[1],d[2]):d;
+    let near=0,far=Infinity;
+    for(let i=0;i<3;i++){
+      if(abs(q[i])<1e-9){if(abs(p[i])>h[i])return Infinity;continue}
+      const a=(-h[i]-p[i])/q[i],b=(h[i]-p[i])/q[i];
+      near=max(near,min(a,b));far=min(far,max(a,b));
+      if(near>=far)return Infinity;
+    }
+    return near;
   }
-  return near<far?near:Infinity;
-};
-export const rod=(a,b,r)=>(o,d)=>{
-  const u=add(b,a,-1),w=add(o,a,-1),by=(p,q)=>p[0]*q[0]+p[1]*q[1]+p[2]*q[2],A=by(d,d),B=by(d,u),C=by(u,u),D=by(d,w),E=by(u,w);
-  const s=max(0,min(1,(A*E-B*D)/max(1e-9,A*C-B*B))),t=(s*B-D)/A;
-  return t>0&&hypot(...add(add(w,d,t),u,-s))<r?t-r:Infinity;
-};
+  hit.radius=hypot(...flat(...c).map((v,i)=>abs(v)+h[i]));
+  return hit;
+}
+export function rod(a,b,r){
+  const u=add(b,a,-1),by=(p,q)=>p[0]*q[0]+p[1]*q[1]+p[2]*q[2],C=by(u,u);
+  function hit(o,d){
+    const w=add(o,a,-1),A=by(d,d),B=by(d,u),D=by(d,w),E=by(u,w);
+    const s=max(0,min(1,(A*E-B*D)/max(1e-9,A*C-B*B))),t=(s*B-D)/A;
+    return t>0&&hypot(...add(add(w,d,t),u,-s))<r?t-r:Infinity;
+  }
+  hit.radius=max(hypot(...a),hypot(...b))+2*r;    // within r of the rod, then r towards the eye
+  return hit;
+}

@@ -27,17 +27,24 @@ export function GPU(gl){
       if(mip&&fine)gl.texParameterf(kind,fine.TEXTURE_MAX_ANISOTROPY_EXT,8);
       if(layers)gl.texStorage3D(kind,Math.floor(Math.log2(Math.max(w,h)))+1,gl[format],w,h,layers);
     }
-    Object.assign(t,{format,w,h});
-    if(w&&!layers)write(name,data);
+    Object.assign(t,{format,w,h,layout:format.startsWith('RGBA')?gl.RGBA:format==='RG8'?gl.RG:gl.RED,type:format.endsWith('8')?gl.UNSIGNED_BYTE:gl.FLOAT});
+    if(w&&!layers)write(name,data,undefined,true);
     return t;
   }
   // Puts numbers in it, or a picture of any size.
-  function write(name,data,layer){
-    const t=textures[name],{kind,format,w,h}=t,whole=/8$/.test(format),layout=format.startsWith('RGBA')?gl.RGBA:gl.RED,type=whole?gl.UNSIGNED_BYTE:gl.FLOAT;
+  function write(name,data,layer,allocate=false){
+    const t=textures[name],{kind,format,w,h,layout,type}=t;
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(kind,t.id);
-    if(layer!==undefined)gl.texSubImage3D(kind,0,0,0,layer,w,h,1,gl.RGBA,gl.UNSIGNED_BYTE,data);
-    else if(data&&!ArrayBuffer.isView(data))gl.texImage2D(kind,0,gl[format],layout,type,data);
-    else gl.texImage2D(kind,0,gl[format],w,h,0,layout,type,data);
+    if(layer!==undefined){
+      gl.texSubImage3D(kind,0,0,0,layer,w,h,1,gl.RGBA,gl.UNSIGNED_BYTE,data);
+      // Generating mipmaps touches every layer. Do it once when the book is next seen,
+      // even if several pages and both photographs have arrived in the meantime.
+      t.dirty=t.mip;
+      return;
+    }
+    if(data&&!ArrayBuffer.isView(data))gl.texImage2D(kind,0,gl[format],layout,type,data);
+    else if(allocate)gl.texImage2D(kind,0,gl[format],w,h,0,layout,type,data);
+    else gl.texSubImage2D(kind,0,0,0,w,h,layout,type,data);
     if(t.mip&&data)gl.generateMipmap(kind);
   }
   function shrink(name){const {kind,id}=textures[name];gl.activeTexture(gl.TEXTURE0);gl.bindTexture(kind,id);gl.generateMipmap(kind)}
@@ -60,10 +67,10 @@ export function GPU(gl){
       if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(stages.map(s=>gl.getShaderInfoLog(s)).filter(Boolean).join('\n')||gl.getProgramInfoLog(p));
       uniforms={};samplers=[];
       gl.useProgram(p);
-      for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){
+      for(let i=0,n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i<n;i++){
         const {name,type,size}=gl.getActiveUniform(p,i),at=gl.getUniformLocation(p,name),plain=name.replace('[0]','');
         if(type===gl.SAMPLER_2D||type===gl.SAMPLER_2D_ARRAY){gl.uniform1i(at,samplers.length);samplers.push(plain)}
-        else if(type===gl.FLOAT_MAT3)uniforms[plain]=rows=>gl.uniformMatrix3fv(at,true,rows.flat());
+        else if(type===gl.FLOAT_MAT3)uniforms[plain]=rows=>gl.uniformMatrix3fv(at,true,rows);
         else{
           const one=PUT[type],many='uniform'+one+'v',only='uniform'+one;
           uniforms[plain]=v=>Array.isArray(v)||ArrayBuffer.isView(v)?gl[many](at,size>1&&Array.isArray(v[0])?v.flat():v):gl[only](at,v);
@@ -77,7 +84,10 @@ export function GPU(gl){
       use(values){
         self.check();
         gl.useProgram(p);
-        samplers.forEach((name,i)=>{const t=textures[name];gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(t.kind,t.id)});
+        samplers.forEach((name,i)=>{
+          const t=textures[name];gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(t.kind,t.id);
+          if(t.dirty){gl.generateMipmap(t.kind);t.dirty=false}
+        });
         return values?self.set(values):self;
       }
     };
