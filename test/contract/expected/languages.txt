@@ -1,0 +1,19 @@
+article languages
+  title: Two ways to write a tide
+  p
+    2016
+  p
+    An untyped value.
+  figure excerpt
+    figcaption
+      <tide.js>(a file)
+    code from line 1:
+      export const tide = 'high';
+  p
+    A deliberate type error, part of the lesson.
+  figure excerpt
+    figcaption
+      <tide.ts>(a file)
+    code from line 1:
+      export const tide: number = 'high';
+  files: tide.js (1), tide.ts (1)

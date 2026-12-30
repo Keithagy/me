@@ -31,48 +31,77 @@
     "}"
    ]
   },
-  "site/js/world/pond.js \"for(let j=2;j<nz-2\"": {
-   "name": "site/js/world/pond.js",
-   "line": 152,
+  "site/js/world/pond.ts \"for (let j = 2; j < nz - 2\"": {
+   "name": "site/js/world/pond.ts",
+   "line": 272,
    "text": [
-    "for(let j=2;j<nz-2;j++)for(let n=j*nx+2,end=n+nx-4;n<end;n+=2){",
-    "  const a=bend[n],b=bend[n+1];",
-    "  v[n]+=WEIGHT*a-SKIN*(bend[n-1]+b+bend[n-nx]+bend[n+nx]-4*a);",
-    "  v[n+1]+=WEIGHT*b-SKIN*(a+bend[n+2]+bend[n+1-nx]+bend[n+1+nx]-4*b);",
+    "for (let j = 2; j < nz - 2; j++)",
+    "  for (let n = j * nx + 2, end = n + nx - 4; n < end; n += 2) {",
+    "    const a = bend[n],",
+    "      b = bend[n + 1];",
+    "    v[n] += WEIGHT * a - SKIN * (bend[n - 1] + b + bend[n - nx] + bend[n + nx] - 4 * a);",
+    "    v[n + 1] += WEIGHT * b - SKIN * (a + bend[n + 2] + bend[n + 1 - nx] + bend[n + 1 + nx] - 4 * b);",
+    "  }"
+   ]
+  },
+  "site/js/pages/proof.ts \"function word(text\"": {
+   "name": "site/js/pages/proof.ts",
+   "line": 27,
+   "text": [
+    "function word(text: string, r: DOMRect, down: number, broad: number) {",
+    "  if (misses(r)) return;",
+    "  const y = box.top + Math.round((r.top + down - box.top) * fine) / fine;",
+    "  ctx.fillText(text, r.left, y);",
+    "  if (broad) {",
+    "    ctx.lineWidth = broad;",
+    "    ctx.lineJoin = 'round';",
+    "    ctx.strokeStyle = ctx.fillStyle;",
+    "    ctx.strokeText(text, r.left, y);",
+    "  }",
     "}"
    ]
   },
-  "site/js/pages/proof.js \"function word(text\"": {
-   "name": "site/js/pages/proof.js",
-   "line": 19,
+  "site/js/journey.ts \"go(to: number)\"": {
+   "name": "site/js/journey.ts",
+   "line": 113,
    "text": [
-    "function word(text,r,down,broad){",
-    "  if(misses(r))return;",
-    "  const y=box.top+Math.round((r.top+down-box.top)*fine)/fine;",
-    "  ctx.fillText(text,r.left,y);",
-    "  if(broad){ctx.lineWidth=broad;ctx.lineJoin='round';ctx.strokeStyle=ctx.fillStyle;ctx.strokeText(text,r.left,y)}",
-    "}"
-   ]
-  },
-  "site/js/journey.js \"go(to){\"": {
-   "name": "site/js/journey.js",
-   "line": 49,
-   "text": [
-    "go(to){",
-    "  const from=this.here,{eye,pitch}=this.view,end=this.stand(to),between=from!==to&&from!==WATER&&to!==WATER;",
+    "go(to: number) {",
+    "  const from = this.here,",
+    "    { eye, pitch } = this.view,",
+    "    end = this.stand(to),",
+    "    between = from !== to && from !== WATER && to !== WATER;",
     "  // The path is even to the eye: slow close to things, faster far from them. From one",
     "  // thing to another it rises a little over the water.",
-    "  const marks=[from!==to&&from!==WATER&&this.stand(from).middle,end.middle].filter(Boolean),middle=eye.map((v,i)=>(v+end.eye[i])/2);",
-    "  if(between){middle[1]=max(eye[1],end.eye[1])+.60;middle[2]=min(eye[2],end.eye[2])-.16}",
-    "  this.here=to;",
-    "  const apart=(a,b)=>hypot(...a.map((v,i)=>v-b[i])),way=[0];",
-    "  for(let i=1,p=eye;i<=STEPS;i++){",
-    "    const q=bow(eye,end.eye,middle,i/STEPS);",
-    "    way.push(way.at(-1)+apart(p,q)/max(.16,min(...marks.map(m=>apart(q,m)))));p=q;",
+    "  const marks = [from !== to && from !== WATER && this.stand(from).middle, end.middle].filter(",
+    "      (mark): mark is Vec3 => !!mark,",
+    "    ),",
+    "    middle = xyz((i) => (eye[i] + end.eye[i]) / 2);",
+    "  if (between) {",
+    "    middle[1] = max(eye[1], end.eye[1]) + 0.6;",
+    "    middle[2] = min(eye[2], end.eye[2]) - 0.16;",
     "  }",
-    "  const all=way.at(-1)||1;",
-    "  this.passage={t:0,eye:[...eye],pitch,middle,way:way.map(v=>v/all),near:[...this.near],speed:[...this.speed],",
-    "    long:min(2.9,max(from===to?.75:1.7,1.05+.50*way.at(-1)+.5*abs(end.pitch-pitch)))};",
+    "  this.here = to;",
+    "  const apart = (a: number[], b: number[]) => hypot(...a.map((v, i) => v - b[i])),",
+    "    way = [0];",
+    "  for (let i = 1, p = eye; i <= STEPS; i++) {",
+    "    const q = bow(eye, end.eye, middle, i / STEPS);",
+    "    way.push(way[way.length - 1] + apart(p, q) / max(0.16, min(...marks.map((m) => apart(q, m)))));",
+    "    p = q;",
+    "  }",
+    "  const all = way.at(-1) || 1;",
+    "  this.passage = {",
+    "    t: 0,",
+    "    eye: [...eye],",
+    "    pitch,",
+    "    middle,",
+    "    way: way.map((v) => v / all),",
+    "    near: [...this.near],",
+    "    speed: [...this.speed],",
+    "    long: min(",
+    "      2.9,",
+    "      max(from === to ? 0.75 : 1.7, 1.05 + 0.5 * way[way.length - 1] + 0.5 * abs(end.pitch - pitch)),",
+    "    ),",
+    "  };",
     "}"
    ]
   }

@@ -2,20 +2,34 @@
 
 A website written in markdown. Each piece of work is a file in [content](content), and it turns up in one of the four things out in the water.
 
-    npm install        once, on a new computer
-    npm run dev        see it, and see it change on every save, programs you write about too
-    npm run build      make a portable copy in dist
-    npm run build:web  make a smaller copy in dist for a web host
-    npm run bench      measure the finished site in Chrome
-    npm test           check that everything still works, in under a minute
+Use Node.js 26 LTS (the exact version is in `.node-version`) and pnpm 12. The project pins pnpm in `package.json`.
 
-`dist` is the whole website. Both builds work on a web host. Use `npm run build` if you also want to double-click `dist/index.html`. It includes extra copies of the pictures, films and source files that a browser can read when opening a local folder.
+    pnpm install        once, on a new computer
+    pnpm run dev        see it, and see it change on every save, programs you write about too
+    pnpm run build      make a portable copy in dist
+    pnpm run build:web  make a smaller copy in dist for a web host
+    pnpm run bench      measure the finished site in Chrome
+    pnpm check          check the source files, formatting, types and lint rules
+    pnpm verify         run the checks, the reference compiler and all tests
+    pnpm test           run the behaviour and browser tests
 
-Only what has changed is made again. Each piece of work remembers what it was made from: its writing, its pictures, the files of its program, and the names that its links lead to. If none of that is different it is left alone, and so is every file in `dist` that would only come out the same. What comes of it is the same, to the letter, as if everything had been made from nothing, and `npm test` checks that. Whatever else is in `dist` is taken away, and a file there that was changed or lost is put back.
+`dist` is the whole website. Both builds work on a web host. Use `pnpm run build` if you also want to double-click `dist/index.html`. It includes extra copies of the pictures, films and source files that a browser can read when opening a local folder.
+
+Only what has changed is made again. Each piece of work remembers what it was made from: its writing, its pictures, the files of its program, and the names that its links lead to. If none of that is different it is left alone, and so is every file in `dist` that would only come out the same. What comes of it is the same, to the letter, as if everything had been made from nothing, and `pnpm test` checks that. Whatever else is in `dist` is taken away, and a file there that was changed or lost is put back.
 
 The memory is in `.cache`, with every picture, film and recording that was made ready. They are known by what is in them, so one that is moved, renamed or copied is not made ready again. What nothing uses is thrown out after a month. `.cache` can be deleted at any time, and the next build takes longer.
 
 Films and recordings need [ffmpeg](https://ffmpeg.org). On a Mac, run `brew install ffmpeg`.
+
+## Working on the site
+
+Write the generator, browser scripts, tests, benchmarks and tools in strict TypeScript. The browser still receives ordinary JavaScript. The inline startup and reload scripts live in [build/inline.ts](build/inline.ts). Rolldown bundles the scene and its GLSL shaders. Lightning CSS minifies the stylesheet.
+
+Use explicit `.ts` imports, `import type` for types, and only syntax that Node can strip. Narrow unknown inputs where they enter the program. The checks reject explicit and implicit `any`, unsafe uses of untyped values and comments that suppress type errors.
+
+Run `pnpm format` to apply Oxfmt. `pnpm check` runs the source check, Oxfmt, tsrs and type-aware Oxlint. A separate browser check keeps Node globals out of the scene. `pnpm verify` also checks with Microsoft's TypeScript compiler and runs the full suite with Chrome and ffmpeg.
+
+Keep published code under `content/` and compatibility examples under `test/contract/`. The implementation tools leave both directories alone. Add examples when the writing gains a new feature and preserve all existing fixtures and expected results.
 
 ## Publishing
 
@@ -23,13 +37,13 @@ Every merge or direct push to `main` on GitHub publishes the website to GitHub P
 
 ## Measuring the site
 
-Run `npm run bench` after building. Chrome opens the site three times with an empty cache at 1280 × 800, 2 Mbps and 40 ms latency. It counts the bytes downloaded before scrolling, including background requests, and times how soon the scene responds. It then measures the time to simulate and draw a frame at the landing view and out on the water. Lower is better for all three measures. The size of the whole folder and its script are reported separately.
+Run `pnpm run bench` after building. Chrome opens the site three times with an empty cache at 1280 × 800, 2 Mbps and 40 ms latency. It counts the bytes downloaded before scrolling, including background requests, and times how soon the scene responds. It then measures the time to simulate and draw a frame at the landing view and out on the water. Lower is better for all three measures. The size of the whole folder and its script are reported separately.
 
-To compare with an earlier build, keep a copy of that folder and run `npm run bench -- path/to/copy` on the same machine. The measurements use uncompressed HTTP responses. A host that compresses text can send fewer bytes.
+To compare with an earlier build, keep a copy of that folder and run `pnpm run bench path/to/copy` on the same machine. The measurements use uncompressed HTTP responses. A host that compresses text can send fewer bytes.
 
-Run `npm run bench:scene` for one tour of all 20 directed camera paths. Each passage starts at dusk and advances in 1/60 second steps. The reported milliseconds per frame include simulation, drawing and waiting for the GPU to finish each passage. This needs work in all four sections.
+Run `pnpm run bench:scene` for one tour of all 20 directed camera paths. Each passage starts at dusk and advances in 1/60 second steps. The reported milliseconds per frame include simulation, drawing and waiting for the GPU to finish each passage. This needs work in all four sections.
 
-For a regression check, use `npm run bench:scene -- --compare path/to/earlier/dist` with the same content and other GPU workloads closed. Chrome alternates between the two builds and compares the medians of three tours each. The command fails if the whole tour slows by more than 12% and 0.25 ms per frame, or a single path slows by more than 25% and 0.5 ms per frame.
+For a regression check, use `pnpm run bench:scene --compare path/to/earlier/dist` with the same content and other GPU workloads closed. Chrome alternates between the two builds and compares the medians of three tours each. The command fails if the whole tour slows by more than 12% and 0.25 ms per frame, or a single path slows by more than 25% and 0.5 ms per frame.
 
 Add `--phone` to test the narrow layout on this machine. Add `--gpu` for a separate replay that measures GPU time. Where WebGL timer queries are available, the whole tour's median GPU time has the same 12% and 0.25 ms limit. There are too few samples to apply that check to individual paths. Without timer support the wall time checks still run.
 
@@ -102,9 +116,9 @@ Pictures can be any size or shape and are never cropped. Pressing one brings it 
 
 ## What stays
 
-The site may come to look like something else altogether. What you have written will still build, still say the same, and still be found where it was. Whatever is described on this page goes on meaning what it means now. More can be added to it, and nothing is taken away. [test/contract](test/contract) has a piece of writing for all of it, and `npm test` compares what becomes of each with what became of it on the day it was written.
+The site may come to look like something else altogether. What you have written will still build, still say the same, and still be found where it was. Whatever is described on this page goes on meaning what it means now. More can be added to it, and nothing is taken away. [test/contract](test/contract) has a piece of writing for all of it, and `pnpm test` compares what becomes of each with what became of it on the day it was written.
 
-**Markdown.** All of it works, with tables, lists to tick and ~~struck out~~ words. HTML does not, because it would tie the writing to how a page is made. The exceptions are small marks that markdown has no sign for: `<kbd>`, `<sub>`, `<sup>`, `<mark>`, `<small>`, `<abbr>`, `<br>`, `<ruby>` and [a few like them](build/words.js). Remarks, `<!-- like this -->`, are left out.
+**Markdown.** All of it works, with tables, lists to tick and ~~struck out~~ words. HTML does not, because it would tie the writing to how a page is made. The exceptions are small marks that markdown has no sign for: `<kbd>`, `<sub>`, `<sup>`, `<mark>`, `<small>`, `<abbr>`, `<br>`, `<ruby>` and [a few like them](build/words.ts). Remarks, `<!-- like this -->`, are left out.
 
 **Addresses.** When you rename a piece, write what it was called at the top of it:
 
@@ -117,7 +131,7 @@ aliases: norfolk, the broads
 
 Every address it ever had leads to it, and so does every link to one, in your own writing or anywhere else. If a page that was there the last time is gone, the build says so.
 
-**Links.** `[words](#marsh-leaves)` leads to a piece by any of its names, `#in-passing/build/words.js:12` to a line of a program, and `https://` anywhere. If a piece it leads to is taken away, that is mentioned, and nothing else happens.
+**Links.** `[words](#marsh-leaves)` leads to a piece by any of its names, `#in-passing/build/words.ts:12` to a line of a program, and `https://` anywhere. If a piece it leads to is taken away, that is mentioned, and nothing else happens.
 
 **Programs.** What a piece shows of a program is kept beside it, in a file whose name ends in `.kept.json`. Keep that file with your writing, in git too. A quotation by its words, or by numbers of lines that have moved, is found again wherever it is now. If the program has been rewritten, moved or lost, the piece shows what it said when it was last there, and the build mentions it.
 
@@ -145,18 +159,20 @@ What it is, why, and how it works, with as many headings, screenshots and pieces
 title: In passing
 date: 2026-12-30
 source: ../../..
-files: build/*.js, site/js/**
+files: build/*.ts, site/js/**
 ---
 ```
 
 `source` is a folder, from where this file is, and `files` says which of its files to show: names, or patterns such as `*.md` and `src/**`. They are listed on the left of the laptop, and open there. **Anyone will be able to read them**, and each build says how many there are. Whatever git ignores is left out, links are not followed, and nothing is built if one seems to have a password or a key in it.
 
+JavaScript, TypeScript and other program files are published as text. An example with a type error is still a valid example. Links to a `.js` file open the matching `.ts` file at the requested line number if the original is absent. When both exist, each has its own address.
+
 To quote from them, name the file and some of the words in it. The quotation runs from there to the end of what they begin, so it is never out of date:
 
-    ```js site/js/world/pond.js "class Pond"
+    ```ts site/js/world/pond.ts "class Pond"
     ```
 
-Lines work too, `pond.js:12-30`. Any other fenced block is shown as it is written.
+Lines work too, `pond.ts:12-30`. Any other fenced block is shown as it is written.
 
 ## Sound and image
 

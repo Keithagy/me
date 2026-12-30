@@ -21,20 +21,23 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
-          cache: npm
+          node-version-file: .node-version
+          cache: pnpm
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
-      - run: npm ci
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm exec tsc --noEmit
       # Pictures, films and recordings that were made ready before. They are known by what is
       # in them, so an older set is as good, and only what is new is made ready.
       - uses: actions/cache@v6
         with:
           path: .cache
-          key: ready-${{ hashFiles('content/**', '!content/**/*.md', 'build/media.js', 'package-lock.json') }}
+          key: ready-${{ hashFiles('content/**', '!content/**/*.md', 'build/media.ts', 'pnpm-lock.yaml') }}
           restore-keys: ready-
-      - run: npm run build:web
+      - run: pnpm run build:web
       # A program may have files that start with a dot. They are left out unless asked for.
       - uses: actions/upload-pages-artifact@v5
         with:
