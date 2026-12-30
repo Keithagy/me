@@ -1,0 +1,40 @@
+{
+ "what this is": "What index.md shows of its program. It is used if the program moves, changes or is lost. Keep it with the writing.",
+ "quotes": {
+  "clamp.js \"function clamp\"": {
+   "name": "clamp.js",
+   "line": 1,
+   "text": [
+    "// Keeps a number between two others.",
+    "export function clamp(v,lo,hi){",
+    "  return Math.min(hi,Math.max(lo,v));",
+    "}"
+   ]
+  },
+  "smooth.js \"function smooth\"": {
+   "name": "smooth.js",
+   "line": 1,
+   "text": [
+    "// Each value, as the middle of those round it.",
+    "export function smooth(list,by=2){",
+    "  return list.map((_,i)=>{",
+    "    const near=list.slice(Math.max(0,i-by),i+by+1);",
+    "    return near.reduce((a,b)=>a+b,0)/near.length;",
+    "  });",
+    "}"
+   ]
+  },
+  "ring.js \"class Ring\"": {
+   "name": "ring.js",
+   "line": 1,
+   "text": [
+    "// A list that forgets its oldest when it is full.",
+    "export class Ring{",
+    "  constructor(size){this.at=0;this.kept=new Array(size).fill(null)}",
+    "  push(v){this.kept[this.at++%this.kept.length]=v}",
+    "  all(){return this.kept.map((_,i)=>this.kept[(this.at+i)%this.kept.length]).filter(v=>v!==null)}",
+    "}"
+   ]
+  }
+ }
+}

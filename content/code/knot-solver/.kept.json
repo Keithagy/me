@@ -1,0 +1,29 @@
+{
+ "what this is": "What index.md shows of its program. It is used if the program moves, changes or is lost. Keep it with the writing.",
+ "quotes": {
+  "src/runs.js \"function runs\"": {
+   "name": "src/runs.js",
+   "line": 1,
+   "text": [
+    "// [1,1,1,2] is three ones and a two.",
+    "export function runs(list){",
+    "  const out=[];",
+    "  for(const v of list)if(out.at(-1)?.[0]===v)out.at(-1)[1]++;else out.push([v,1]);",
+    "  return out;",
+    "}"
+   ]
+  },
+  "src/groups.js \"function groups\"": {
+   "name": "src/groups.js",
+   "line": 1,
+   "text": [
+    "// Which things are joined, however long the chain between them.",
+    "export function groups(n,pairs){",
+    "  const up=Array.from({length:n},(_,i)=>i),top=i=>up[i]===i?i:up[i]=top(up[i]);",
+    "  for(const [a,b] of pairs)up[top(a)]=top(b);",
+    "  return up.map((_,i)=>top(i));",
+    "}"
+   ]
+  }
+ }
+}

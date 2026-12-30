@@ -1,0 +1,15 @@
+{
+ "what this is": "What index.md shows of its program. It is used if the program moves, changes or is lost. Keep it with the writing.",
+ "quotes": {
+  "clamp.js \"function clamp\"": {
+   "name": "clamp.js",
+   "line": 1,
+   "text": [
+    "// Keeps a number between two others.",
+    "export function clamp(v,lo,hi){",
+    "  return Math.min(hi,Math.max(lo,v));",
+    "}"
+   ]
+  }
+ }
+}

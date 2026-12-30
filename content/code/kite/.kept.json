@@ -1,0 +1,30 @@
+{
+ "what this is": "What index.md shows of its program. It is used if the program moves, changes or is lost. Keep it with the writing.",
+ "quotes": {
+  "src/primes.py \"def primes\"": {
+   "name": "src/primes.py",
+   "line": 1,
+   "text": [
+    "# All the primes below n.",
+    "def primes(n):",
+    "    keep = [True] * n",
+    "    for i in range(2, int(n ** 0.5) + 1):",
+    "        if keep[i]:",
+    "            for j in range(i * i, n, i):",
+    "                keep[j] = False",
+    "    return [i for i in range(2, n) if keep[i]]"
+   ]
+  },
+  "src/gcd.py \"def gcd\"": {
+   "name": "src/gcd.py",
+   "line": 1,
+   "text": [
+    "# The largest number that goes into both.",
+    "def gcd(a, b):",
+    "    while b:",
+    "        a, b = b, a % b",
+    "    return a"
+   ]
+  }
+ }
+}

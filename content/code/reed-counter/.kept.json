@@ -1,0 +1,46 @@
+{
+ "what this is": "What index.md shows of its program. It is used if the program moves, changes or is lost. Keep it with the writing.",
+ "quotes": {
+  "lib/tide.js \"function tide\"": {
+   "name": "lib/tide.js",
+   "line": 1,
+   "text": [
+    "// The height of the water, from a few waves that never quite agree.",
+    "export function tide(hours,waves){",
+    "  return waves.reduce((h,{high,period,late})=>h+high*Math.cos((hours-late)/period*2*Math.PI),0);",
+    "}"
+   ]
+  },
+  "lib/search.js \"function search\"": {
+   "name": "lib/search.js",
+   "line": 1,
+   "text": [
+    "// Where a value is in a sorted list, or where it would go.",
+    "export function search(list,value){",
+    "  let lo=0,hi=list.length;",
+    "  while(lo<hi){",
+    "    const mid=lo+hi>>1;",
+    "    if(list[mid]<value)lo=mid+1;else hi=mid;",
+    "  }",
+    "  return lo;",
+    "}"
+   ]
+  },
+  "lib/distance.js \"function distance\"": {
+   "name": "lib/distance.js",
+   "line": 1,
+   "text": [
+    "// How many letters have to change to turn one word into another.",
+    "export function distance(a,b){",
+    "  let row=Array.from({length:b.length+1},(_,i)=>i);",
+    "  for(let i=1;i<=a.length;i++){",
+    "    const next=[i];",
+    "    for(let j=1;j<=b.length;j++)next[j]=Math.min(row[j]+1,next[j-1]+1,row[j-1]+(a[i-1]!==b[j-1]));",
+    "    row=next;",
+    "  }",
+    "  return row[b.length];",
+    "}"
+   ]
+  }
+ }
+}

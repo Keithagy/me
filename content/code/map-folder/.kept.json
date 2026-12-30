@@ -1,0 +1,27 @@
+{
+ "what this is": "What index.md shows of its program. It is used if the program moves, changes or is lost. Keep it with the writing.",
+ "quotes": {
+  "ring.js \"class Ring\"": {
+   "name": "ring.js",
+   "line": 1,
+   "text": [
+    "// A list that forgets its oldest when it is full.",
+    "export class Ring{",
+    "  constructor(size){this.at=0;this.kept=new Array(size).fill(null)}",
+    "  push(v){this.kept[this.at++%this.kept.length]=v}",
+    "  all(){return this.kept.map((_,i)=>this.kept[(this.at+i)%this.kept.length]).filter(v=>v!==null)}",
+    "}"
+   ]
+  },
+  "tide.js \"function tide\"": {
+   "name": "tide.js",
+   "line": 1,
+   "text": [
+    "// The height of the water, from a few waves that never quite agree.",
+    "export function tide(hours,waves){",
+    "  return waves.reduce((h,{high,period,late})=>h+high*Math.cos((hours-late)/period*2*Math.PI),0);",
+    "}"
+   ]
+  }
+ }
+}

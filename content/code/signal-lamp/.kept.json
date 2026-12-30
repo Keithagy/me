@@ -1,0 +1,49 @@
+{
+ "what this is": "What index.md shows of its program. It is used if the program moves, changes or is lost. Keep it with the writing.",
+ "quotes": {
+  "src/wrap.py \"def wrap\"": {
+   "name": "src/wrap.py",
+   "line": 1,
+   "text": [
+    "# Words, on lines no longer than this.",
+    "def wrap(words, width):",
+    "    lines, line = [], \"\"",
+    "    for word in words:",
+    "        if line and len(line) + 1 + len(word) > width:",
+    "            lines.append(line)",
+    "            line = word",
+    "        else:",
+    "            line = (line + \" \" + word).strip()",
+    "    return lines + [line]"
+   ]
+  },
+  "src/flood.py \"def flood\"": {
+   "name": "src/flood.py",
+   "line": 1,
+   "text": [
+    "# Everything that can be reached from here without crossing a wall.",
+    "def flood(grid, x, y):",
+    "    seen, todo = set(), [(x, y)]",
+    "    while todo:",
+    "        p = todo.pop()",
+    "        if p in seen or grid.get(p) != \".\":",
+    "            continue",
+    "        seen.add(p)",
+    "        px, py = p",
+    "        todo += [(px + 1, py), (px - 1, py), (px, py + 1), (px, py - 1)]",
+    "    return seen"
+   ]
+  },
+  "src/gcd.py \"def gcd\"": {
+   "name": "src/gcd.py",
+   "line": 1,
+   "text": [
+    "# The largest number that goes into both.",
+    "def gcd(a, b):",
+    "    while b:",
+    "        a, b = b, a % b",
+    "    return a"
+   ]
+  }
+ }
+}

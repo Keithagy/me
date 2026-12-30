@@ -1,0 +1,32 @@
+{
+ "what this is": "What index.md shows of its program. It is used if the program moves, changes or is lost. Keep it with the writing.",
+ "quotes": {
+  "blur.c \"blur(\"": {
+   "name": "blur.c",
+   "line": 1,
+   "text": [
+    "/* One pass along a row. */",
+    "void blur(float *row, int n) {",
+    "  float last = row[0];",
+    "  for (int i = 1; i < n - 1; i++) {",
+    "    float mid = (last + row[i] + row[i + 1]) / 3;",
+    "    last = row[i];",
+    "    row[i] = mid;",
+    "  }",
+    "}"
+   ]
+  },
+  "hash.c \"hash(\"": {
+   "name": "hash.c",
+   "line": 1,
+   "text": [
+    "/* A small, quick hash. Not for keeping anything safe. */",
+    "unsigned hash(const char *s) {",
+    "  unsigned h = 2166136261u;",
+    "  while (*s) h = (h ^ (unsigned char)*s++) * 16777619u;",
+    "  return h;",
+    "}"
+   ]
+  }
+ }
+}

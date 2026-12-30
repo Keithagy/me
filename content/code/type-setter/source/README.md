@@ -1,0 +1,3 @@
+# Type setter
+
+The slow part was not the part I had been making faster. Everything is held in one flat array, because that is what the machine likes to read.

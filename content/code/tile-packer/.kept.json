@@ -1,0 +1,48 @@
+{
+ "what this is": "What index.md shows of its program. It is used if the program moves, changes or is lost. Keep it with the writing.",
+ "quotes": {
+  "lib/search.js \"function search\"": {
+   "name": "lib/search.js",
+   "line": 1,
+   "text": [
+    "// Where a value is in a sorted list, or where it would go.",
+    "export function search(list,value){",
+    "  let lo=0,hi=list.length;",
+    "  while(lo<hi){",
+    "    const mid=lo+hi>>1;",
+    "    if(list[mid]<value)lo=mid+1;else hi=mid;",
+    "  }",
+    "  return lo;",
+    "}"
+   ]
+  },
+  "lib/read.js \"function read\"": {
+   "name": "lib/read.js",
+   "line": 1,
+   "text": [
+    "// Lines like name = value, and nothing else.",
+    "export function read(text){",
+    "  const found={};",
+    "  for(const line of text.split(\"\\n\")){",
+    "    const [,name,value]=line.match(/^\\s*(\\w+)\\s*=\\s*(.*?)\\s*$/)||[];",
+    "    if(name)found[name]=value;",
+    "  }",
+    "  return found;",
+    "}"
+   ]
+  },
+  "lib/smooth.js \"function smooth\"": {
+   "name": "lib/smooth.js",
+   "line": 1,
+   "text": [
+    "// Each value, as the middle of those round it.",
+    "export function smooth(list,by=2){",
+    "  return list.map((_,i)=>{",
+    "    const near=list.slice(Math.max(0,i-by),i+by+1);",
+    "    return near.reduce((a,b)=>a+b,0)/near.length;",
+    "  });",
+    "}"
+   ]
+  }
+ }
+}
