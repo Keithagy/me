@@ -14,6 +14,15 @@ const NX = 216,
   NZ = 236; // even width: neighbouring columns are solved in pairs
 const empty = () => ({ i0: NX, i1: 0, j0: NZ, j1: 0 });
 
+type WaveStep = (
+  height: number,
+  velocity: number,
+  bend: number,
+  keep: number,
+  columns: number,
+  rows: number,
+) => void;
+
 export class Pond {
   nx = NX;
   nz = NZ;
@@ -36,15 +45,33 @@ export class Pond {
   occupied;
   readonly keep;
   fresh;
+  readonly waves: WaveStep | undefined;
+  private readonly across = new Float64Array(NX);
+  private readonly along = new Float64Array(NX);
   private rim: number[];
-  constructor() {
+  constructor(module?: WebAssembly.Module) {
     const n = this.nx * this.nz,
       sheet = () => new Float32Array(n);
+    // The renderer and both solvers use the same storage. Reserve the five
+    // fields the fast loop needs together, beyond the module's own data.
+    const fast =
+      module &&
+      (new WebAssembly.Instance(module).exports as WebAssembly.Exports & {
+        memory: WebAssembly.Memory;
+        waves: WaveStep;
+      });
+    const offset = fast?.memory.buffer.byteLength ?? 0;
+    fast?.memory.grow(Math.ceil((5 * n * 4) / 65536));
+    const field = (i: number, length = 1) =>
+      fast
+        ? new Float32Array(fast.memory.buffer, offset + i * n * 4, n * length)
+        : new Float32Array(n * length);
+    this.waves = fast?.waves;
     // The two fields the renderer reads live together, ready for one upload with no copy.
-    this.surface = new Float32Array(n * 2);
+    this.surface = field(0, 2);
     this.h = this.surface.subarray(0, n);
-    this.v = sheet(); // how high it stands, and how fast that changes
-    this.bend = sheet(); // how much higher its neighbours are
+    this.v = field(2); // how high it stands, and how fast that changes
+    this.bend = field(3); // how much higher its neighbours are
     this.full = sheet();
     this.was = sheet(); // how much of each column a thing takes up, now and just before
     this.calm = this.surface.subarray(n);
@@ -54,7 +81,7 @@ export class Pond {
     this.occupied = empty(); // bounds of all the bodies touching the water
     this.rim = []; // scratch space for the outline of one body
     // Waves die out before they reach the end of the grid.
-    this.keep = sheet();
+    this.keep = field(4);
     for (let j = 0; j < this.nz; j++)
       for (let i = 0; i < this.nx; i++) {
         const edge = min(i, j, this.nx - 1 - i, this.nz - 1 - j, 20);
@@ -110,15 +137,17 @@ export class Pond {
   // What a body does to the water, column by column, in its own shape.
   hold(body: Displacement) {
     this.flat = false;
-    const { nx, cell, h, v, full, calm, under, time: t, left, right, occupied } = this,
-      { size, vy } = body,
+    const { nx, cell, x0, z0, h, v, full, calm, under, time: t, left, right, occupied } = this,
+      { size, vy, y } = body,
       [x, , z] = body.at,
       m = body.pose[1],
       [yaw, lean_, roll_] = [body.turn[0], body.spin[1], body.spin[2]];
     const c = cos(yaw),
       s = sin(yaw),
       soft = (0.9 * cell) / size,
-      rim = this.rim;
+      rim = this.rim,
+      ripple = 0.008 * size ** 0.1;
+    const { across, along } = this;
     let end = 0,
       all = 0,
       skin = 0,
@@ -137,13 +166,22 @@ export class Pond {
       occupied.i1 = max(occupied.i1, i1);
       occupied.j0 = min(occupied.j0, j0);
       occupied.j1 = max(occupied.j1, j1);
-      for (let j = j0; j <= j1; j++)
-        for (let i = i0; i <= i1; i++) {
-          const dx = (this.x0 + (i + 0.5) * cell - x) / size,
-            dz = (this.z0 + (j + 0.5) * cell - z) / size,
-            px = dx * c - dz * s,
-            pz = dx * s + dz * c,
-            n = j * nx + i;
+      // One turn of the column coordinates serves every row. Keep the
+      // products at full precision so the outline stays exactly where it was.
+      for (let i = i0; i <= i1; i++) {
+        const dx = (x0 + (i + 0.5) * cell - x) / size;
+        across[i] = dx * c;
+        along[i] = dx * s;
+      }
+      const base = m[1] * low * size,
+        lid = m[1] * high * size;
+      for (let j = j0; j <= j1; j++) {
+        const dz = (z0 + (j + 0.5) * cell - z) / size,
+          side = dz * s,
+          ahead = dz * c;
+        for (let i = i0, n = j * nx + i; i <= i1; i++, n++) {
+          const px = across[i] - side,
+            pz = along[i] + ahead;
           const ex = (hx - abs(px - cx)) / soft,
             ez = (hz - abs(pz - cz)) / soft;
           if (ex <= -1 || ez <= -1) {
@@ -160,9 +198,9 @@ export class Pond {
           }
           const share = min(1, (ex + 1) * 0.5) * min(1, (ez + 1) * 0.5),
             level = h[n],
-            middle = body.y + (m[0] * px + m[2] * pz) * size;
-          const top = middle + m[1] * high * size,
-            foot = middle + m[1] * low * size,
+            middle = y + (m[0] * px + m[2] * pz) * size;
+          const top = middle + lid,
+            foot = middle + base,
             up = vy + (roll_ * px - lean_ * pz) * size,
             gap = level - top;
           full[n] += share * max(0, min(top, level) - foot);
@@ -180,8 +218,7 @@ export class Pond {
                 loose = clamp((noise(u + t * 0.35, z * 2 + t * 0.22) - 0.42) * 4, 0, 1),
                 when = noise(u * 0.6 + 40, t * 0.5 + z);
               v[n] +=
-                0.008 *
-                size ** 0.1 *
+                ripple *
                 min(0.42, up) *
                 edge *
                 loose *
@@ -192,16 +229,17 @@ export class Pond {
           if (gap > -0.02 && gap < 0.6) {
             // Coming up from below, it lifts the water over it before it breaks it, and that
             // water spreads out as smooth as glass.
-            const lift = (0.0008 * up * share * exp(-max(gap, 0) / 0.085)) / size;
+            const lift = (0.0008 * up * share * (gap > 0 ? exp(-gap / 0.085) : 1)) / size;
             v[n] += lift;
             lifted += lift;
-            calm[n] = max(calm[n], min(1, up * 3.4) * exp(-max(gap, 0) / 0.17) * share);
+            calm[n] = max(calm[n], min(1, up * 3.4) * (gap > 0 ? exp(-gap / 0.17) : 1) * share);
             if (calm[n] > 0.002) {
               left[j] = min(left[j], i);
               right[j] = max(right[j], i);
             }
           }
         }
+      }
     }
     // Going through the surface, either way, it draws the water after it and lets it go, along
     // its whole outline and in slow surges. Each surge goes out as a ring. What it has
@@ -252,6 +290,11 @@ export class Pond {
         }
         if (under[n]) v[n] *= 0.93;
       }
+    if (this.waves) {
+      this.waves(h.byteOffset, v.byteOffset, bend.byteOffset, keep.byteOffset, nx, nz);
+      this.spread();
+      return;
+    }
     // Two neighbours share their readings. Count the level on the same pass, in
     // row order, including the four edges where the water does not bend.
     let level = 0;
@@ -291,27 +334,31 @@ export class Pond {
     const { left, right, calm } = this,
       nx = NX;
     for (let j = 1; j < NZ - 1; j++) {
+      if (!right[j] && !right[j - 1] && !right[j + 1]) continue;
       const start = max(1, min(left[j] - 1, left[j - 1], left[j + 1]));
       let end = min(nx - 2, max(right[j] + 1, right[j - 1], right[j + 1]));
-      left[j] = nx;
-      right[j] = 0;
+      let first = nx,
+        last = 0,
+        west = calm[j * nx + start - 1];
       for (let i = start, n = j * nx + i; i <= end; i++, n++) {
-        if (
-          calm[n] <= 0.002 &&
-          calm[n - 1] <= 0.002 &&
-          calm[n + 1] <= 0.002 &&
-          calm[n - nx] <= 0.002 &&
-          calm[n + nx] <= 0.002
-        )
+        const here = calm[n],
+          east = calm[n + 1],
+          north = calm[n - nx],
+          south = calm[n + nx];
+        if (here <= 0.002 && west <= 0.002 && east <= 0.002 && north <= 0.002 && south <= 0.002) {
+          west = here;
           continue;
-        calm[n] =
-          (calm[n] * 0.84 + (calm[n - 1] + calm[n + 1] + calm[n - nx] + calm[n + nx]) * 0.04) * 0.9935;
-        if (calm[n] > 0.002) {
-          if (i < left[j]) left[j] = i;
-          right[j] = i;
+        }
+        calm[n] = (here * 0.84 + (west + east + north + south) * 0.04) * 0.9935;
+        west = calm[n]; // The next column reads the rounded value.
+        if (west > 0.002) {
+          if (!last) first = i;
+          last = i;
           if (i === end && i < nx - 2) end++;
         }
       }
+      left[j] = first;
+      right[j] = last;
     }
   }
   // Reference for tests and the console. The scene does this on the card in slopes.glsl.

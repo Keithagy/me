@@ -9,6 +9,9 @@ import { bounds } from './world/camera.ts';
 import { hour } from './world/day.ts';
 import { survey } from './world/land.ts';
 import { Flock } from './world/flock.ts';
+import birds from './world/birds.as';
+import waves from './world/waves.as';
+import { parallel } from './draw/parallel.ts';
 import { plant } from './world/reeds.ts';
 import { THINGS, ALBUM, LAPTOP, TELEVISION, BRIEFCASE } from './things/index.ts';
 import { TUBE } from './things/laptop.ts';
@@ -88,10 +91,22 @@ holds.forEach((h, i) => {
   }
 });
 const album = holds[ALBUM];
-const afloat = new Afloat(holds.map(Boolean), album?.loose.map(Boolean) || []),
+// The same calculations are available in TypeScript when WebAssembly or
+// its vector instructions aren't available.
+function compile(bytes: Uint8Array<ArrayBuffer>) {
+  try {
+    return new WebAssembly.Module(bytes);
+  } catch {
+    return undefined;
+  }
+}
+const birdModule = compile(birds),
+  waterModule = compile(waves);
+let background: ReturnType<typeof parallel>;
+const afloat = new Afloat(holds.map(Boolean), album?.loose.map(Boolean) || [], waterModule),
   journey = new Journey(afloat),
   address = Address(journey, holds),
-  flock = Flock();
+  flock = Flock(birdModule);
 const site = {
   journey,
   afloat,
@@ -330,7 +345,7 @@ function read(on: boolean, place?: HTMLElement | null | false) {
 }
 
 // ---- One moment of it --------------------------------------------------------------------
-function render() {
+function render(live = false) {
   if (!land || gl.isContextLost()) return;
   const { view, near, here, passage, walked } = journey,
     { bodies, faces, things } = afloat,
@@ -340,8 +355,11 @@ function render() {
   // From out on the water the flock is a glimpse, and with the horizon out of view the sky
   // only needs an occasional look.
   if (frames % (view.out(0.5, 0)[1] < -0.01 ? 16 : walked > 0.95 ? 2 : 1) === 0) {
-    flock.fly(shot);
-    scene.sky(shot, flock);
+    if (live && background?.flying) scene.sky(shot, background.fly(shot));
+    else {
+      flock.fly(shot);
+      scene.sky(shot, flock);
+    }
   }
   // How near each is to where it would be read, by distance alone.
   faces.forEach(({ scale, mark }, i) => {
@@ -440,10 +458,11 @@ function resize() {
     first = afloat.resize({ w, h, ratio, narrow }, TIP);
   canvas.width = land.cols * CELL;
   canvas.height = land.rows * CELL;
+  background?.resize(land, afloat);
   flock.resize(land);
   scene.resize(land, plant(land, afloat.seat, afloat.free));
   journey.resize({ w, h, ratio });
-  if (first) afloat.still(journey.walked, journey.near, journey.view.eye);
+  if (first) rest();
   // Type grows with a large window, though not as fast as the things do.
   root.style.setProperty('--rim', RIM + 'px');
   holds.forEach((o, i) => {
@@ -473,7 +492,11 @@ let frame = 0,
   previous = 0,
   playing = true,
   byHand = false;
-function step(dt: number) {
+function rest() {
+  afloat.still(journey.walked, journey.near, journey.view.eye);
+  background?.rest(afloat);
+}
+function step(dt: number, live = false) {
   const still = calm();
   elapsed += dt;
   clock += dt * (still ? 0.25 : 1);
@@ -489,8 +512,13 @@ function step(dt: number) {
     here,
     passage,
   } = journey;
-  if (still) afloat.still(walked, near, eye);
-  else afloat.live(dt, { walked, near, eye, clock, tide: shot.tide, walking: here < 0 && !passage });
+  if (still) {
+    afloat.still(walked, near, eye);
+    return;
+  }
+  const move = { walked, near, eye, clock, tide: shot.tide, walking: here < 0 && !passage };
+  if (live && background) background.live(afloat, dt, move);
+  else afloat.live(dt, move);
 }
 function pace(ms: number) {
   if (!playing || document.hidden) return;
@@ -500,9 +528,9 @@ function pace(ms: number) {
     return;
   }
   if (ms <= previous) return;
-  step(min(0.1, (ms - previous) / 1000));
+  step(min(0.1, (ms - previous) / 1000), true);
   previous = ms;
-  render();
+  render(true);
 }
 function resume() {
   previous = 0;
@@ -525,7 +553,7 @@ document.addEventListener('visibilitychange', () => {
 function jump(to: number) {
   journey.at = to;
   journey.look(0);
-  afloat.still(journey.walked, journey.near, journey.view.eye);
+  rest();
   render();
 }
 addEventListener(
@@ -539,11 +567,15 @@ let settled: ReturnType<typeof setTimeout>;
 addEventListener('resize', () => {
   clearTimeout(settled);
   settled = setTimeout(() => {
-    if (site.ready && !site.reading) resize();
+    // The browser bars can move without changing our 100lvh stage.
+    if (site.ready && !site.reading && (stage.clientWidth !== w || stage.clientHeight !== h)) resize();
   }, 90);
 });
 
 // ---- Setting off ---------------------------------------------------------------------------
+motion.addEventListener('change', () => {
+  if (site.ready) rest();
+});
 async function setup() {
   const context = canvas.getContext('webgl2', {
     alpha: false,
@@ -559,6 +591,7 @@ async function setup() {
     asked = target && holds[target[0]]?.send?.(target[1].k);
   // Fetch the prints while the fonts arrive and the graphics card prepares the scene.
   album?.fetchPhotos();
+  if (matchMedia('(pointer: coarse)').matches) background ??= parallel(birdModule, waterModule);
   await markFont;
   scene = Scene(gl);
   printing = Prints(scene.g);

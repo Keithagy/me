@@ -36,34 +36,40 @@ const cosSlant = field(),
   sinSlant = field(),
   cosFlap = field(),
   sinFlap = field();
-for (let i = 0; i < COUNT; i++) {
-  const u = random(),
-    v = gaussian(),
-    d = gaussian(),
-    w = random() * TAU,
-    beat = random() * TAU;
-  const slant = u * 18 + w,
-    flap = beat + u * 4;
-  along[i] = u;
-  up[i] = v;
-  depth[i] = d;
-  wander[i] = w;
-  rate[i] = LOW + ((random() * (HIGH - LOW + 1)) | 0);
-  scale[i] = 0.55 + random() * 0.6 + (i % 41 === 0 ? 1.15 : 0);
-  // Its two stations, and how far it lies between them.
-  const at = u * STATIONS,
-    j = floor(at);
-  station[i] = ((i % 4) * (STATIONS + 1) + j) * PARTS;
-  between[i] = at - j;
-  cosWander[i] = cos(w);
-  sinWander[i] = sin(w);
-  cosBeat[i] = cos(beat);
-  sinBeat[i] = sin(beat);
-  cosSlant[i] = cos(slant);
-  sinSlant[i] = sin(slant);
-  cosFlap[i] = cos(flap);
-  sinFlap[i] = sin(flap);
-  starY[i] = 0.31 + 0.3 * cosWander[i] + 0.09 * v;
+// Portrait uses the first 7,800 birds. If the phone turns, carry on from
+// the same random seed so the rest are exactly where they would have been.
+let made = 0;
+function prepare(count: number) {
+  for (; made < count; made++) {
+    const i = made;
+    const u = random(),
+      v = gaussian(),
+      d = gaussian(),
+      w = random() * TAU,
+      beat = random() * TAU;
+    const slant = u * 18 + w,
+      flap = beat + u * 4;
+    along[i] = u;
+    up[i] = v;
+    depth[i] = d;
+    wander[i] = w;
+    rate[i] = LOW + ((random() * (HIGH - LOW + 1)) | 0);
+    scale[i] = 0.55 + random() * 0.6 + (i % 41 === 0 ? 1.15 : 0);
+    // Its two stations, and how far it lies between them.
+    const at = u * STATIONS,
+      j = floor(at);
+    station[i] = ((i % 4) * (STATIONS + 1) + j) * PARTS;
+    between[i] = at - j;
+    cosWander[i] = cos(w);
+    sinWander[i] = sin(w);
+    cosBeat[i] = cos(beat);
+    sinBeat[i] = sin(beat);
+    cosSlant[i] = cos(slant);
+    sinSlant[i] = sin(slant);
+    cosFlap[i] = cos(flap);
+    sinFlap[i] = sin(flap);
+    starY[i] = 0.31 + 0.3 * cosWander[i] + 0.09 * v;
+  }
 }
 
 // Four overlapping streams follow the same front at different depths. The flow is worked
@@ -107,8 +113,64 @@ function gather(t: number, slow: number, portrait: boolean) {
 }
 
 export const SHADOW = [144, 64];
-export function Flock() {
-  const shadow = new Float32Array(SHADOW[0] * SHADOW[1]);
+// The dome reads just the upper part of the page. A wing spans two rows.
+export function flockRows(rows: number) {
+  const high = Math.ceil(rows * 0.77);
+  return Math.min(rows, high + (high & 1));
+}
+const fields = {
+  along,
+  up,
+  depth,
+  wander,
+  scale,
+  between,
+  starY,
+  cosWander,
+  sinWander,
+  cosBeat,
+  sinBeat,
+  cosSlant,
+  sinSlant,
+  cosFlap,
+  sinFlap,
+  station,
+  rate,
+};
+type Birds = Record<keyof typeof fields | 'shadow', WebAssembly.Global<'i32'>> & {
+  memory: WebAssembly.Memory;
+  light(
+    ink: number,
+    cols: number,
+    rows: number,
+    count: number,
+    stars: number,
+    starDrift: number,
+    s1: number,
+    c1: number,
+  ): void;
+  fly(
+    ink: number,
+    cols: number,
+    rows: number,
+    count: number,
+    t: number,
+    banking: number,
+    portrait: number,
+    active: number,
+    density: number,
+    span: number,
+    middle: number,
+  ): void;
+};
+
+export function Flock(module?: WebAssembly.Module) {
+  // Copy the fixed fields just once. The variable-size page follows them in memory.
+  const fast =
+    module && (new WebAssembly.Instance(module, { Math: { sin, cos, exp } }).exports as Birds);
+  const start = fast?.memory.buffer.byteLength ?? 0;
+  let copied = 0;
+  let shadow = new Float32Array(SHADOW[0] * SHADOW[1]);
   const wingSin = new Float64Array(HIGH + 1),
     wingCos = new Float64Array(HIGH + 1);
   let cols: number, rows: number, ink: Float32Array<ArrayBuffer>, count: number, portrait: boolean;
@@ -140,15 +202,33 @@ export function Flock() {
     return true;
   }
   return {
-    shadow,
+    get shadow() {
+      return shadow;
+    },
     get ink() {
       return ink;
     },
-    resize(land: Landscape) {
+    resize(land: Pick<Landscape, 'cols' | 'rows' | 'ratio'>) {
       ({ cols, rows } = land);
-      ink = new Float32Array(cols * rows * 4);
       portrait = land.ratio <= 1;
       count = land.ratio < 1 ? 7800 : COUNT;
+      prepare(count);
+      const n = cols * rows * 4;
+      if (fast) {
+        if (copied < count) {
+          const bytes = new Uint8Array(fast.memory.buffer);
+          for (const name of Object.keys(fields) as (keyof typeof fields)[]) {
+            const { buffer, byteOffset, byteLength } = fields[name].subarray(copied, count);
+            bytes.set(new Uint8Array(buffer, byteOffset, byteLength), fast[name].value + byteOffset);
+          }
+          copied = count;
+        }
+        // Growing WebAssembly memory replaces the buffer, including the shadow's view.
+        const more = start + n * Float32Array.BYTES_PER_ELEMENT - fast.memory.buffer.byteLength;
+        if (more > 0) fast.memory.grow(Math.ceil(more / 65536));
+        ink = new Float32Array(fast.memory.buffer, start, n);
+        shadow = new Float32Array(fast.memory.buffer, fast.shadow.value, SHADOW[0] * SHADOW[1]);
+      } else ink = new Float32Array(n);
     },
     fly({ roost, stars, starDrift, flight, banking }: Light) {
       const t = TAU * (flight % 3),
@@ -157,7 +237,8 @@ export function Flock() {
       ink.fill(0);
       shadow.fill(0);
       // The stars drift together, and each twinkles by itself.
-      if (stars > 0)
+      if (stars > 0 && fast) fast.light(start, cols, rows, count, stars, starDrift, s1, c1);
+      else if (stars > 0)
         for (let i = 0; i < count; i += 5) {
           const shine = stars * (0.41 + 0.59 * sq(s1 * cosBeat[i] + c1 * sinBeat[i]));
           spread(
@@ -167,6 +248,12 @@ export function Flock() {
           );
         }
       if (roost === 1) return;
+      const active = sq(1 - roost),
+        density = ((cols * rows) / count) * 0.157 * active,
+        span = 0.49 - 0.23 * roost,
+        middle = 0.395 + 0.155 * roost;
+      if (fast)
+        return fast.fly(start, cols, rows, count, t, banking, +portrait, active, density, span, middle);
       gather(t, banking, portrait);
       const s2 = sin(2 * t),
         c2 = cos(2 * t),
@@ -176,10 +263,6 @@ export function Flock() {
         wingSin[r] = sin(r * t);
         wingCos[r] = cos(r * t);
       }
-      const active = sq(1 - roost),
-        density = ((cols * rows) / count) * 0.157 * active,
-        span = 0.49 - 0.23 * roost,
-        middle = 0.395 + 0.155 * roost;
       for (let i = 0; i < count; i++) {
         const n = station[i],
           f = between[i];

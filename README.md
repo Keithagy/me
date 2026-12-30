@@ -23,7 +23,7 @@ Films and recordings need [ffmpeg](https://ffmpeg.org). On a Mac, run `brew inst
 
 ## Working on the site
 
-Write the generator, browser scripts, tests, benchmarks and tools in strict TypeScript. The browser still receives ordinary JavaScript. The inline startup and reload scripts live in [build/inline.ts](build/inline.ts). Rolldown bundles the scene and its GLSL shaders. Lightning CSS minifies the stylesheet.
+Write the generator, browser scripts, tests, benchmarks and tools in strict TypeScript. The browser still receives ordinary JavaScript. The inline startup and reload scripts live in [build/inline.ts](build/inline.ts). Rolldown bundles the scene, workers and GLSL shaders. The two numerical kernels in `site/js/world/*.as` compile to WebAssembly and travel inside the same script. The TypeScript versions remain available as fallbacks and references for the tests. Lightning CSS minifies the stylesheet.
 
 Use explicit `.ts` imports, `import type` for types, and only syntax that Node can strip. Narrow unknown inputs where they enter the program. The checks reject explicit and implicit `any`, unsafe uses of untyped values and comments that suppress type errors.
 
@@ -45,7 +45,13 @@ Run `pnpm run bench:scene` for one tour of all 20 directed camera paths. Each pa
 
 For a regression check, use `pnpm run bench:scene --compare path/to/earlier/dist` with the same content and other GPU workloads closed. Chrome alternates between the two builds and compares the medians of three tours each. The command fails if the whole tour slows by more than 12% and 0.25 ms per frame, or a single path slows by more than 25% and 0.5 ms per frame.
 
-Add `--phone` to test the narrow layout on this machine. Add `--gpu` for a separate replay that measures GPU time. Where WebGL timer queries are available, the whole tour's median GPU time has the same 12% and 0.25 ms limit. There are too few samples to apply that check to individual paths. Without timer support the wall time checks still run.
+Run `pnpm run bench:scene --scroll --phone` to measure the walk out to the water and back. After warming up, Chrome scrolls for 1.5 seconds in each direction and gives the camera a second to settle each time. This measures the work per frame once the pictures are ready. First-load delays and touch latency are outside the measurement.
+
+With either tour, `--phone` uses a 390 × 844 touch viewport at twice the pixel density, still on this machine's GPU. The benchmark runs the simulation synchronously for repeatable timing. On a touch screen the live site can run the same simulation in parallel with drawing. Comparisons require the same renderer, drawing buffer size and antialiasing settings.
+
+Add `--gpu` for a separate replay that measures GPU time. Where WebGL timer queries are available, the whole tour's median GPU time has the same 12% and 0.25 ms limit. There are too few samples to apply that check to individual paths. Without timer support the wall time checks still run.
+
+Run `pnpm run bench:scene --scroll --live --phone` to use the site's own animation loop. Omit `--phone` for the desktop view. Chrome first measures how often it offers animation frames on an empty page. After one warm-up trip, it scrolls out and back three times over 12 seconds. The report counts animation callbacks and frames submitted to WebGL, with median, 95th and 99th percentile gaps. The late counts allow 0.5 ms of clock jitter beyond 8.33 ms at 120 Hz and 16.67 ms at 60 Hz. These timings don't measure when frames appear on the display. An empty page running at 60 Hz can't establish whether the scene sustains 120 Hz.
 
 ## Adding something
 

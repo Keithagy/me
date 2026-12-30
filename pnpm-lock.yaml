@@ -212,6 +212,9 @@ importers:
 
   .:
     dependencies:
+      assemblyscript:
+        specifier: 0.28.21
+        version: 0.28.21
       lightningcss:
         specifier: 1.33.0
         version: 1.33.0
@@ -943,6 +946,15 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  assemblyscript@0.28.21:
+    resolution: {integrity: sha512-dlMfJ2Z0RQ+/DkQU4tR1uYulkp+sQkJt6IjjSTwdxs+XGkSfU8jmCihEP7z0Ckg3Wad9X9cmP2uSDeB62vnrnw==}
+    engines: {node: '>=20', npm: '>=10'}
+    hasBin: true
+
+  binaryen@131.0.0-nightly.20260721:
+    resolution: {integrity: sha512-AAQIkhfbYXh4FBObwBrlO+5L+6Rp6OOMOjh6AdT0M+GLNLyrwKWgtW+EzmizNgx9CWDfTJPfDtKoZi62QESbtg==}
+    hasBin: true
+
   detect-libc@2.1.2:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
@@ -1020,6 +1032,9 @@ packages:
   lightningcss@1.33.0:
     resolution: {integrity: sha512-WkUDrojuJs0xkgGf2udWxa3yGBRxPtxUkB79i6aCZLRgc7PM8fZe9TosfPDcvEpQZbuFASnHYmRLBLUbmLOIIA==}
     engines: {node: '>= 12.0.0'}
+
+  long@5.3.2:
+    resolution: {integrity: sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA==}
 
   marked@18.4.5:
     resolution: {integrity: sha512-iabnNqolmUQPpe52I8bWvcPRrqf7Ytl5pxF1Yq3X0A1/+qiCQG0Oj4Pj63WwLuryY0E/Uc6hr852m0VfmKfjlA==}
@@ -1471,6 +1486,13 @@ snapshots:
   '@typescript/typescript-win32-x64@7.1.2':
     optional: true
 
+  assemblyscript@0.28.21:
+    dependencies:
+      binaryen: 131.0.0-nightly.20260721
+      long: 5.3.2
+
+  binaryen@131.0.0-nightly.20260721: {}
+
   detect-libc@2.1.2: {}
 
   lightningcss-android-arm64@1.33.0:
@@ -1521,6 +1543,8 @@ snapshots:
       lightningcss-linux-x64-musl: 1.33.0
       lightningcss-win32-arm64-msvc: 1.33.0
       lightningcss-win32-x64-msvc: 1.33.0
+
+  long@5.3.2: {}
 
   marked@18.4.5: {}
 

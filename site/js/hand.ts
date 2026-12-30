@@ -198,43 +198,47 @@ export function Hand(stage: HTMLElement, site: Site) {
     },
     { passive: true },
   );
-  addEventListener(
-    'touchmove',
-    (e) => {
-      if (!touch || e.touches.length > 1) return;
-      const dx = e.touches[0].clientX - touch.x,
-        dy = e.touches[0].clientY - touch.y,
-        upright = abs(dy) >= abs(dx),
-        by = -sign(upright ? dy : dx),
-        page = held();
-      if (!page?.paged) {
-        if (touch.top && dy > 110 && abs(dx) < 70) {
-          touch = null;
-          site.leave();
-        }
-        return;
-      }
-      if (!touch.taken) {
-        if (page !== album && e.cancelable) e.preventDefault();
-        if (hypot(dx, dy) < (page === album ? 9 : 44)) return;
-        touch.taken = page === album ? album.take(by, upright) : (page.step?.(by) ?? false);
-        if (!touch.taken && by < 0) site.leave();
-        if (!touch.taken || page !== album) {
-          touch = null;
+  // Only the album and letter need to stop a scroll. Elsewhere the browser can
+  // move the page without waiting for the scene to finish drawing.
+  for (const page of holds) {
+    if (!page) continue;
+    page.el.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!touch || e.touches.length > 1 || page !== held()) return;
+        const dx = e.touches[0].clientX - touch.x,
+          dy = e.touches[0].clientY - touch.y,
+          upright = abs(dy) >= abs(dx),
+          by = -sign(upright ? dy : dx);
+        if (!page.paged) {
+          if (touch.top && dy > 110 && abs(dx) < 70) {
+            touch = null;
+            site.leave();
+          }
           return;
         }
-      }
-      if (e.cancelable) e.preventDefault();
-      album?.drag(dx, dy);
-    },
-    { passive: false },
-  );
+        if (!touch.taken) {
+          if (page !== album && e.cancelable) e.preventDefault();
+          if (hypot(dx, dy) < (page === album ? 9 : 44)) return;
+          touch.taken = page === album ? album.take(by, upright) : (page.step?.(by) ?? false);
+          if (!touch.taken && by < 0) site.leave();
+          if (!touch.taken || page !== album) {
+            touch = null;
+            return;
+          }
+        }
+        if (e.cancelable) e.preventDefault();
+        album?.drag(dx, dy);
+      },
+      { passive: !page.paged },
+    );
+  }
   function release(cancel: boolean) {
     if (touch?.taken) album?.drop(performance.now() - touch.t < 320, cancel);
     touch = null;
   }
-  addEventListener('touchend', () => release(false));
-  addEventListener('touchcancel', () => release(true));
+  addEventListener('touchend', () => release(false), { passive: true });
+  addEventListener('touchcancel', () => release(true), { passive: true });
 
   // ---- Keys
   addEventListener('keydown', (e) => {

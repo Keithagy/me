@@ -13,6 +13,7 @@ export interface TextureOptions {
 }
 interface Texture {
   id: WebGLTexture;
+  unit: number;
   kind: number;
   mip: boolean;
   dirty?: boolean;
@@ -54,6 +55,19 @@ export function GPU(gl: WebGL2RenderingContext) {
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 
   // ---- Textures
+  // The whole scene fits in the 32 combined texture units guaranteed by WebGL 2.
+  // Give each name a permanent unit, even if its shader arrives before the texture.
+  // A pass then needs no rebinds, and replacing the album keeps its samplers valid.
+  const units = new Map<string, number>();
+  function unit(name: string) {
+    let index = units.get(name);
+    if (index === undefined) {
+      index = units.size;
+      units.set(name, index);
+    }
+    return index;
+  }
+
   // Makes one, or gives one another size. `w` and `h` can wait until it is known what goes in it.
   function texture(
     name: string,
@@ -85,6 +99,7 @@ export function GPU(gl: WebGL2RenderingContext) {
         ) => gl.texParameteri(kind, gl[key], value);
       t = textures[name] = {
         id: gl.createTexture(),
+        unit: unit(name),
         kind,
         mip,
         format,
@@ -93,7 +108,7 @@ export function GPU(gl: WebGL2RenderingContext) {
         layout: gl.RGBA,
         type: gl.UNSIGNED_BYTE,
       };
-      gl.activeTexture(gl.TEXTURE0);
+      gl.activeTexture(gl.TEXTURE0 + t.unit);
       gl.bindTexture(kind, t.id);
       put('TEXTURE_MIN_FILTER', mip ? gl.LINEAR_MIPMAP_LINEAR : filter);
       put('TEXTURE_MAG_FILTER', filter);
@@ -118,8 +133,7 @@ export function GPU(gl: WebGL2RenderingContext) {
   function write(name: string, data: Pixels | null, layer?: number, allocate = false) {
     const t = textures[name],
       { kind, format, w, h, layout, type } = t;
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(kind, t.id);
+    gl.activeTexture(gl.TEXTURE0 + t.unit);
     if (layer !== undefined) {
       if (!data || ArrayBuffer.isView(data)) throw Error('Texture layers need an image');
       gl.texSubImage3D(kind, 0, 0, 0, layer, w, h, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
@@ -134,9 +148,8 @@ export function GPU(gl: WebGL2RenderingContext) {
     if (t.mip && data) gl.generateMipmap(kind);
   }
   function shrink(name: string) {
-    const { kind, id } = textures[name];
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(kind, id);
+    const { kind, unit } = textures[name];
+    gl.activeTexture(gl.TEXTURE0 + unit);
     gl.generateMipmap(kind);
   }
 
@@ -159,7 +172,7 @@ export function GPU(gl: WebGL2RenderingContext) {
     gl.linkProgram(p);
     // The card compiles several at once if it is not asked about each of them in turn, so
     // nothing is asked until a program is first used.
-    let uniforms: Record<string, (value: Uniform) => void>, samplers: string[];
+    let uniforms: Record<string, (value: Uniform) => void>, layers: string[];
     function find() {
       if (!gl.getProgramParameter(p, gl.LINK_STATUS))
         throw Error(
@@ -171,15 +184,15 @@ export function GPU(gl: WebGL2RenderingContext) {
             'Program linking failed',
         );
       uniforms = {};
-      samplers = [];
+      layers = [];
       gl.useProgram(p);
       for (let i = 0, n = Number(gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS)); i < n; i++) {
         const { name, type, size } = gl.getActiveUniform(p, i)!,
           at = gl.getUniformLocation(p, name),
           plain = name.replace('[0]', '');
         if (type === gl.SAMPLER_2D || type === gl.SAMPLER_2D_ARRAY) {
-          gl.uniform1i(at, samplers.length);
-          samplers.push(plain);
+          gl.uniform1i(at, unit(plain));
+          if (type === gl.SAMPLER_2D_ARRAY) layers.push(plain);
         } else
           uniforms[plain] = (value) => {
             if (!Array.isArray(value)) {
@@ -223,15 +236,13 @@ export function GPU(gl: WebGL2RenderingContext) {
       use(values?: Uniforms) {
         self.check();
         gl.useProgram(p);
-        samplers.forEach((name, i) => {
+        for (const name of layers) {
           const t = textures[name];
-          gl.activeTexture(gl.TEXTURE0 + i);
-          gl.bindTexture(t.kind, t.id);
           if (t.dirty) {
-            gl.generateMipmap(t.kind);
+            shrink(name);
             t.dirty = false;
           }
-        });
+        }
         return values ? self.set(values) : self;
       },
     };

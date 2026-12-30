@@ -231,3 +231,67 @@ void test('with less motion asked for, one view gives way to the other and leave
   assert.equal(await page.locator('.was').count(), 0);
   await s.done();
 });
+
+void test('the visible water rectangle prints the same pixels as the whole sheet', async () => {
+  const s = await site.open({ viewport: { width: 390, height: 844 }, at: 'landing' });
+  const result = await s.page.evaluate(() => {
+    const { gl } = estuary;
+    const viewport = gl.viewport.bind(gl),
+      bind = gl.bindFramebuffer.bind(gl);
+    const texture = gl.bindTexture.bind(gl);
+    let whole = false,
+      first = true,
+      crops = 0,
+      bindings = 0;
+    // Every offscreen pass first sets the full viewport. Ignore the subsequent
+    // crop for the control draw, but keep the very same camera and wave field.
+    gl.bindFramebuffer = (...args) => {
+      first = true;
+      bind(...args);
+    };
+    gl.viewport = (...args) => {
+      if (!first) {
+        // Poison the unused texels so a stale sample cannot pass by chance.
+        gl.clearBufferfv(gl.COLOR, 0, [60000, 0, 60000, 1]);
+        gl.clearBufferfv(gl.COLOR, 1, [1, 1, 1, 1]);
+      }
+      if (first || !whole) viewport(...args);
+      if (!first) crops++;
+      first = false;
+    };
+    gl.bindTexture = (...args) => {
+      bindings++;
+      texture(...args);
+    };
+    const w = gl.drawingBufferWidth,
+      h = gl.drawingBufferHeight;
+    const normal = new Uint8Array(4 * w * h),
+      full = new Uint8Array(4 * w * h);
+    const read = (pixels: Uint8Array) => gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    for (const share of [0, 0.27, 0.61, 1, 0.4]) {
+      scrollTo(0, share * (document.documentElement.scrollHeight - innerHeight));
+      estuary.run(0.85);
+      // Several renders in one animation frame share the same multisample
+      // buffer. Start each from the same background.
+      const paint = (uncropped: boolean) => {
+        whole = uncropped;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.clearColor(0, 0, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        estuary.look();
+      };
+      paint(false);
+      read(normal);
+      bindings = 0;
+      paint(true);
+      read(full);
+      const different = full.findIndex((c, i) => c !== normal[i]);
+      if (different >= 0) return { share, different };
+      if (bindings) return { bindings };
+    }
+    return { cropped: crops > 0, error: gl.getError() };
+  });
+  assert.deepEqual(result, { cropped: true, error: 0 });
+  assert.deepEqual(s.errors, []);
+  await s.done();
+});

@@ -2,8 +2,9 @@
 // and the water they lie in. Where each one is follows from where it should be on the page
 // once you have arrived, so they are placed anew for every window.
 import { FOCAL, camera } from './world/camera.ts';
-import { gust, Body } from './world/body.ts';
-import { Pond, STEP } from './world/pond.ts';
+import { Body } from './world/body.ts';
+import { Pond } from './world/pond.ts';
+import { advance, type Motion } from './world/advance.ts';
 import { THINGS, fitted, LOOSE, ALBUM, BRIEFCASE } from './things/index.ts';
 import { smooth } from './math.ts';
 import type { Rect, Vec3, Vec2, Viewport } from './math.ts';
@@ -28,7 +29,7 @@ const SEAT: Vec3 = [0, 1, 0];
 
 // `there` says which of the four have anything in them, `photos` which photographs there are.
 export class Afloat {
-  pond = new Pond();
+  readonly pond: Pond;
   bodies: Body[] = [];
   things!: readonly [...ReturnType<typeof fitted>, ...typeof LOOSE];
   faces: Face[] = [];
@@ -39,7 +40,8 @@ export class Afloat {
   private solids: { parts: Solid[]; radius: number }[] | null = null;
   private flat?: number;
   private lid?: number;
-  constructor(there: (number | boolean)[], photos: (number | boolean)[]) {
+  constructor(there: (number | boolean)[], photos: (number | boolean)[], waves?: WebAssembly.Module) {
+    this.pond = new Pond(waves);
     this.there = all.map((_, i) =>
       i < THINGS.length ? there[i] : there[ALBUM] && photos[i - THINGS.length],
     );
@@ -155,28 +157,9 @@ export class Afloat {
     for (const b of this.bodies) b.rest();
     this.trod = eye[2];
   }
-  live(
-    dt: number,
-    {
-      walked,
-      near,
-      eye,
-      walking,
-      clock,
-      tide,
-    }: { walked: number; near: number[]; eye: number[]; walking: boolean; clock: number; tide: number },
-  ) {
-    this.ask(walked, near, 0);
-    // Walking pushes the water ahead of you.
-    const [x, y, z] = eye,
-      went = z - (this.trod ?? z);
-    this.trod = z;
-    if (walking && abs(went) < 0.4 && y < 1.2)
-      this.pond.press(x, z + 0.42, 0.17, -max(-0.004, min(0.004, went * 0.06)));
-    for (this.late = min(this.late + dt, 0.05); this.late >= STEP; this.late -= STEP) {
-      for (const b of this.bodies) b.step(this.pond, STEP, clock, gust(b.at[0] * 0.3, tide));
-      this.pond.step(this.bodies);
-    }
+  live(dt: number, motion: Motion) {
+    this.ask(motion.walked, motion.near, 0);
+    advance(this, dt, motion);
   }
   // Which of the four is on a line of sight, or -1. `out(x,y)` is that line.
   hit(eye: number[], d: number[], near: number[]) {

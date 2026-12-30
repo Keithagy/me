@@ -1,11 +1,11 @@
 // The picture. Everything out there gets onto the page from here, in this order: the sky,
 // cell by cell; the things as the water sees them; every patch of water; the page itself,
 // mark by mark; the things; and the reeds and fireflies.
-import { TAU, normal, samples } from '../math.ts';
+import { TAU, clamp, normal, samples, type Rect } from '../math.ts';
 import { FOCAL, HOME, REST } from '../world/camera.ts';
 import { HORIZON } from '../world/day.ts';
 import { MORE } from '../world/land.ts';
-import { SHADOW } from '../world/flock.ts';
+import { SHADOW, flockRows } from '../world/flock.ts';
 import { REED, FLY, KINDS, seedHeads } from '../world/reeds.ts';
 import { VERTEX, FLAT, HOOP, ROUND } from '../things/mesh.ts';
 import { THINGS, LOOSE, measures, paints } from '../things/index.ts';
@@ -38,6 +38,7 @@ import type { Body } from '../world/body.ts';
 import type { plant } from '../world/reeds.ts';
 
 type Plants = ReturnType<typeof plant>;
+type WaterAreas = { wide: Rect | null; close: Rect | null };
 interface Frame {
   cam: Camera;
   stood: Camera;
@@ -156,7 +157,7 @@ export function Scene(gl: WebGL2RenderingContext) {
     wide: { pad: number; corner: number[] },
     bare: boolean,
     pondRevision = -1,
-    measured: { cam: Camera; stood: Camera } | null,
+    measured: { cam: Camera; stood: Camera; visible: WaterAreas | null } | null,
     detail: number[];
   function resize(land_: Landscape, plants_: Plants) {
     // The mask and its reflection need clearing once, including their mip levels.
@@ -180,7 +181,7 @@ export function Scene(gl: WebGL2RenderingContext) {
     texture('flock', {
       format: 'RGBA32F',
       w: cols,
-      h: Math.min(rows, skyRows + (skyRows & 1)),
+      h: flockRows(rows),
       smooth: false,
     });
     const at = (name: string, options?: { depth?: boolean }) => {
@@ -212,10 +213,13 @@ export function Scene(gl: WebGL2RenderingContext) {
   }
 
   // What the sky looks like at this hour, with everything that flies in it.
-  function sky(shot: Light, flock: ReturnType<typeof Flock>) {
+  function sky(shot: Light, flock?: Pick<ReturnType<typeof Flock>, 'ink' | 'shadow'>) {
     const { cols, rows, ratio } = land;
-    write('flock', flock.ink);
-    write('shadow', flock.shadow);
+    // Keep the last birds and their shadows if the next flock is still being drawn.
+    if (flock) {
+      write('flock', flock.ink);
+      write('shadow', flock.shadow);
+    }
     targets.dome.draw(() => {
       programs.sky.use({
         grid: [cols, rows, CELL, ratio],
@@ -286,6 +290,53 @@ export function Scene(gl: WebGL2RenderingContext) {
         return cut;
       });
     return [...corner, ...size];
+  }
+
+  // On the walk the eye stays one unit high, on the centre line, facing forward.
+  // Leave both sheets and their lookups in place. Draw only the rectangles
+  // print.glsl can read, including marks centred outside the picture.
+  function visibleWater({ eye, ahead, over }: Camera, finer: number[]): WaterAreas | null {
+    const { cols, rows } = land,
+      advance = eye[2] - HOME[2];
+    const forward = ahead[2] - T * Math.abs(over[2]);
+    if (forward <= 0 || advance < 0 || eye[0] !== 0 || eye[1] !== 1) return null;
+    // The chart's horizontal scale is (D-advance)/Zh. Its maximum is at
+    // the join of the two parts of the chart or at the horizon.
+    const half = (0.5 * cols * Math.max((Db - advance) / Zb, 1 / cos)) / forward;
+    // Bound the nearest intersection with a crest (.09 in Pond, rounded
+    // outwards). Include the grazing ray clamp in print.glsl's normalised look.
+    const down = Math.max(T * over[1] - ahead[1], 0.0035 * Math.hypot(1, T, (T * cols) / rows));
+    const near = advance + ((1 - 0.1) * forward) / down;
+    const last = rows * (1 + (Math.max(0, Db - near) * FOCAL) / (Zb * Zb));
+    // In measure.glsl both distances are at most max(D,0)+1, so magnification
+    // m >= Zb/(Db+1) > .75. At distances below 2.5, m > 1.5 and W <= 7.
+    // Further away W <= 6.8/sqrt(2.5). In both cases W/m and max(1,W/2.1)/m²
+    // round up to at most 8 and 4. Even with toneOver, a mark reaches less
+    // than one full span from the pixel that reads it.
+    const left = cols / 2 - half - 8,
+      right = cols / 2 + half + 8,
+      top = rows * HORIZON - 4,
+      bottom = last + 4;
+    // Include one texel for linear filtering and keep the edge texel when
+    // a lookup outside the sheet is clamped to its border.
+    function area({ w, h }: Target, [x, y, dx, dy]: number[], end: number): Rect {
+      const l = clamp(Math.floor((left - x) / dx) - 1, 0, w - 1),
+        r = clamp(Math.ceil((right - x) / dx) + 1, 1, w),
+        t = clamp(Math.floor((top - y) / dy) - 1, 0, h - 1),
+        b = clamp(Math.ceil((end - y) / dy) + 1, 1, h);
+      return [l, t, r - l, b - t];
+    }
+    // nearby() takes every lookup more than one texel inside the fine sheet.
+    // If it reaches past both sides and the foot, only the strip above it
+    // can still need the wide sheet.
+    const [x, y, dx, dy] = finer,
+      { w, h } = targets.close;
+    const across = dx > 0 && left > x + dx && right < x + (w - 1) * dx;
+    const end = across && bottom < y + (h - 1) * dy ? Math.min(bottom, y + dy) : bottom;
+    return {
+      wide: end < top ? null : area(targets.wide, wide.corner, end),
+      close: dx ? area(targets.close, finer, bottom) : null,
+    };
   }
 
   // One moment of it.
@@ -378,6 +429,8 @@ export function Scene(gl: WebGL2RenderingContext) {
       targets.mirrored.draw(() => {
         clear();
         cast(programs.seen, { only: 1, mirror: -1 });
+        // Only the reflected colour is sampled. Let tile GPUs discard the depth.
+        gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
       });
       shrink('mirrored');
       gl.disable(gl.DEPTH_TEST);
@@ -391,19 +444,24 @@ export function Scene(gl: WebGL2RenderingContext) {
         g.cover();
       });
       detail = nearest(cam) || [0, 0, 0, 0];
-      measured = { cam, stood };
+      const visible = same(cam, stood) ? visibleWater(cam, detail) : null;
+      measured = { cam, stood, visible };
     }
     // Every patch of water, once.
-    const finer = detail;
+    const finer = detail,
+      { visible } = measured;
     for (const [name, sheet] of [
       ['wide', wide.corner],
       ['close', finer],
-    ] as const)
-      if (sheet[2])
-        targets[name].draw(() => {
-          programs.brew.use({ ...now, sheet });
-          g.cover();
-        });
+    ] as const) {
+      const area = visible?.[name];
+      if (!sheet[2] || area === null) continue;
+      targets[name].draw(() => {
+        if (area) gl.viewport(...area);
+        programs.brew.use({ ...now, sheet });
+        g.cover();
+      });
+    }
     // Then the page. First how far away the things are, so that nothing hidden is worked
     // out; then sky and water; then the things, through whatever water is over them; and
     // last the reeds, which are hidden by any thing they stand behind.
@@ -442,6 +500,7 @@ export function Scene(gl: WebGL2RenderingContext) {
       };
     many(strips.reeds, programs.reeds, REED_STRIP, plants.count);
     if (shot.night > 0) many(strips.flies, programs.flies, 4, plants.lights);
+    gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH]);
     gl.disable(gl.BLEND);
     gl.depthMask(true);
     gl.disable(gl.DEPTH_TEST);

@@ -282,6 +282,83 @@ visit(
   },
 );
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+visit('a phone keeps the same scene when only the browser bars resize', PHONE, async (s, page) => {
+  const size = () =>
+    page.evaluate(() => {
+      const {
+        gl,
+        site: {
+          journey,
+          afloat: { pond },
+          holds,
+        },
+      } = estuary;
+      return {
+        view: [journey.w, journey.h],
+        buffer: [gl.drawingBufferWidth, gl.drawingBufferHeight],
+        pond: [pond.nx, pond.nz],
+        portrait: holds[0]!.el.classList.contains('portrait'),
+      };
+    });
+  assert.deepEqual(await size(), {
+    view: [390, 844],
+    buffer: [1098, 2376],
+    pond: [216, 236],
+    portrait: true,
+  });
+  await page.evaluate((i) => {
+    estuary.go(i);
+    dispatchEvent(new Event('resize'));
+  }, ALBUM);
+  await page.waitForTimeout(160);
+  assert((await s.now()).moving, 'a redundant rebuild would end the passage');
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.waitForFunction(() => estuary.site.journey.w === 844);
+  assert.deepEqual(await size(), {
+    view: [844, 390],
+    buffer: [1548, 714],
+    pond: [216, 236],
+    portrait: false,
+  });
+  assert.equal((await s.now()).over, ALBUM);
+});
+
+visit(
+  'only pages that turn can hold up a finger scroll',
+  { ...PHONE, at: 'landing' },
+  async (s, page) => {
+    const client = await page.context().newCDPSession(page);
+    // A swipe still scrolls with a blocking listener, so check who can cancel it too.
+    const blocking = (getEventListeners: (el: EventTarget) => { touchmove?: { passive: boolean }[] }) =>
+      [window, document, ...document.elementsFromPoint(195, 500), ...document.querySelectorAll('.held')]
+        .filter((el) => getEventListeners(el).touchmove?.some((listener) => !listener.passive))
+        .map((el) => estuary.site.holds.findIndex((page) => page?.el === el));
+    const { result } = await client.send('Runtime.evaluate', {
+      includeCommandLineAPI: true,
+      returnByValue: true,
+      expression: `(${blocking.toString()})(getEventListeners)`,
+    });
+    assert.deepEqual(result.value, [ALBUM, BRIEFCASE]);
+    const swipe = async (dy: number) => {
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: 195, y: 500 }],
+      });
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: 195, y: 500 + dy }],
+      });
+      await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    await swipe(-140);
+    await page.waitForFunction(() => scrollY > 0);
+    await s.walk(1);
+    await s.press(BRIEFCASE);
+    await swipe(-140);
+    await s.run();
+    assert.equal(await letter(page), '0,1');
+  },
+);
 visit(
   'portrait type and photo groups use the whole opening with both leaves in view',
   { ...PHONE, hash: '#low-water' },

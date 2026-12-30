@@ -27,7 +27,8 @@ Mark markAt(vec2 g){
   o.corner=floor(g)-T.xy;o.span=vec2(T.z,T.z>3.5?2.:1.);o.sign=floor(T.w)-1.;o.q=fract(T.w);
   o.row=clamp(int(o.corner.y*2.+o.span.y),0,textureSize(split,0).x-1);
   vec4 s=texelFetch(split,ivec2(o.row,0),0);
-  o.gone=smoothstep(-.09,.09,s.z-.5*(hash(o.corner,43)-.5));
+  // measure.glsl establishes when the whole row is on one side of the split.
+  o.gone=s.w!=0.?max(0.,s.w):smoothstep(-.09,.09,s.z-.5*(hash(o.corner,43)-.5));
   o.level=s.xy;o.state=s.w;
   return o;
 }
@@ -38,7 +39,8 @@ vec3 seaPrint(vec2 g){
   if(was.gone<1.){
     vec2 mid=was.corner+was.span*.5;vec4 pen=penAt(mid);
     ink=stamp((g-was.corner)/was.span,was.span*measure.xy*grid.z,was.sign<0.?choose(was.q,pen.z,.48,.34):was.sign,pen.x,pen.y)*(1.-was.gone);
-    M=toneOver(mid,was.span)*ink;
+    // The colour of a blank part of the stamp contributes nothing.
+    if(ink>0.)M=toneOver(mid,was.span)*ink;
   }
   // It has split, or closed up with its neighbours. These marks lie on the same patches in
   // staggered courses, in steps of two, each with a threshold of its own. A mark is whole

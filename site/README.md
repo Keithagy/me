@@ -50,6 +50,12 @@ The plain page keeps the full pictures. [page.ts](js/pages/page.ts) makes copies
 
 The water and the bodies floating on it need each other's answers at every step. They stay together on the CPU. The height of the water and how glassy it is share one array. When either changes, the renderer sends that array to the graphics card in one go. The card takes the slopes from neighbouring heights. With reduced motion the same flat surface can stay there.
 
+On touch screens the camera follows the scroll independently of the water and the flock. [parallel.ts](js/draw/parallel.ts) sends each calculation to its own worker and uses its last complete result. The newest view can replace a waiting request for the flock. Water advances at 60 steps a second. At 120 Hz the two movements of the camera between steps can each press on the water, in order, and only one surface has to come back. The worker can catch up by three steps at once. Turning to face the reader still happens with the camera. A resize or a change in motion preference discards any out-of-date water.
+
+The [waves](js/world/waves.as) and [birds](js/world/birds.as) use WebAssembly when available. The same calculations in TypeScript serve as a fallback. The tests compare all the fields of both versions, including the shadows and the speed of the water. When the clock is held for tests or measurements, both calculations finish before the frame is drawn.
+
+On the walk, each sheet of water only needs drawing where the camera can sample it. Where the finer sheet fills the view, the wider one can stop at its edge. `visibleWater` in [scene.ts](js/draw/scene.ts) allows for wave crests, the span of a whole mark and the texture filter. The size, spacing and positions of the samples stay the same.
+
 Because the camera always faces the far bank, the distance used to size a mark is the same across a row. The card measures each half row once for the current view. Near a split, each mark still has its own threshold. Elsewhere an entire row can skip looking for new marks. Two neighbouring weights share one texture lookup, so a mark keeps both its angle and its weight between steps of the printed sheet.
 
 ## What must not change
