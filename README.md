@@ -17,6 +17,10 @@ The memory is in `.cache`, with every picture, film and recording that was made 
 
 Films and recordings need [ffmpeg](https://ffmpeg.org). On a Mac, run `brew install ffmpeg`.
 
+## Publishing
+
+Every push to `main` builds the website and puts it on GitHub Pages, as [publish.yml](.github/workflows/publish.yml) says. If something is wrong with the writing the build stops, and what was there before stays up. The pictures, films and recordings are kept from one time to the next, so only new ones are made ready.
+
 ## Measuring the site
 
 Run `npm run bench` after building. Chrome opens the site three times with an empty cache at 1280 × 800, 2 Mbps and 40 ms latency. It counts the bytes downloaded before scrolling, including background requests, and times how soon the scene responds. It then measures the time to simulate and draw a frame at the landing view and out on the water. Lower is better for all three measures. The size of the whole folder and its script are reported separately.
@@ -53,7 +57,7 @@ Every piece of work is one folder, in the folder of its kind. The writing is `in
 
 The folder's name is its address, `yoursite.com/#marsh-leaves`, so no two can have the same one, whatever their kind. Everything else about a piece is at the top of its `index.md`, and to move, rename or remove it is to do that to one folder. A lone file, such as `code/tide-clock.md`, works too. To give it another later on, see [What stays](#what-stays). Start a name with `_` to keep it out until it is ready. If something is wrong nothing is built, and it says which file, which line, and what to do.
 
-What is there now is standing in for real work: two photo essays that are out of copyright, one of the first films of the sea, and this website as its own code project. They show what each layout can do. Delete them when yours are ready.
+What is there now is standing in for real work: two photo essays that are out of copyright, one of the first films of the sea, and this website as its own code project. They show what each layout can do. Another two hundred, dated 2017 to 2026, were made up to see how the website holds up after years of work. Each of them says so in its writing: `grep -rl "made up to fill the years" content` lists them. Delete them all when yours are ready.
 
 ## Writing a photo essay
 

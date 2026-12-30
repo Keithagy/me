@@ -1,0 +1,52 @@
+# Builds the whole website on every push to main and puts it on GitHub Pages.
+name: Publish
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, and one that has begun is let finish.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+      - run: npm ci
+      # Pictures, films and recordings that were made ready before. They are known by what is
+      # in them, so an older set is as good, and only what is new is made ready.
+      - uses: actions/cache@v6
+        with:
+          path: .cache
+          key: ready-${{ hashFiles('content/**', '!content/**/*.md', 'build/media.js', 'package-lock.json') }}
+          restore-keys: ready-
+      - run: npm run build:web
+      # A program may have files that start with a dot. They are left out unless asked for.
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+          include-hidden-files: true
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v5
