@@ -162,6 +162,24 @@ test('a day comes round without a seam',()=>{
   }
 });
 
+test('the landing view invites you to scroll only once, even if you come back',()=>{
+  const journey=new Journey();
+  function walk(seconds,to=0){
+    let farthest=0;
+    for(let i=0;i<seconds*60;i++){
+      journey.walk(1/60,to,false);
+      farthest=Math.max(farthest,journey.walked);
+    }
+    return farthest;
+  }
+  assert.equal(walk(5),0);
+  assert(walk(7)>0,'the view leans forward');
+  assert.equal(walk(30),0,'it settles and stays still');
+  assert.equal(walk(2,LENGTH),LENGTH);
+  walk(2,0);
+  assert.equal(walk(30),0,'scrolling back does not repeat the invitation');
+});
+
 test('the view from the landing page is the same place you walk out over',()=>{
   const cam=camera(HOME,0,1.6),p=[.4,0,1.2],[x,y,far]=cam.on(p),d=cam.out(x,y),t=far/(d[1]*cam.ahead[1]+d[2]*cam.ahead[2]);
   d.forEach((v,i)=>assert(Math.abs(HOME[i]+v*t-p[i])<1e-9));

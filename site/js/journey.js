@@ -14,7 +14,7 @@ const STEPS=48,WATER=-1;
 const settle=p=>p*p*(6-8*p+3*p*p),bow=(a,b,c,k)=>a.map((v,i)=>(1-k)*(1-k)*v+2*k*(1-k)*c[i]+k*k*b[i]);
 
 export class Journey{
-  at=0;lean=0;idle=0;          // how far you have walked, a little more when left alone, and for how long you have been
+  at=0;lean=0;idle=0;          // how far you have walked, the opening lean, and its clock
   here=WATER;                  // the thing you are in front of, or on the way to
   passage=null;near=[0,0,0,0]; // and how far each of them has turned to face you
   closer=null;                 // leaning in to look at one picture
@@ -85,11 +85,15 @@ export class Journey{
     if(this.here!==WATER)this.at+=(LENGTH-this.at)*(calm?1:1-exp(-dt*3));
     // A light spring removes the wheel's steps.
     if(!busy)this.at=calm||abs(to-this.at)<.0003?to:this.at+(to-this.at)*(1-exp(-dt*7.5));
-    if(busy||calm||this.at>.01||to>0){if(this.at>.01)this.idle=0;this.lean-=this.lean*(1-exp(-dt*5));return}
-    // Left alone, the view leans a little toward what scrolling would do, then settles
-    // back. This is the only invitation.
+    // Left alone, the view leans once. Whoever has already scrolled needs no invitation.
+    const delay=5,end=delay+6.5;
+    if(this.idle>=end&&!this.lean)return;
+    if(busy||calm||this.at>.01||to>0){
+      this.idle=end;
+      this.lean-=this.lean*(1-exp(-dt*5));return
+    }
     this.idle+=dt;
-    const t=(this.idle-5)%19.5,wish=this.idle>5&&t<6.5?.34*sin(PI*smooth(0,1,t/6.5))**2:0;
+    const wish=this.idle>delay&&this.idle<end?.34*sin(PI*smooth(delay,end,this.idle))**2:0;
     this.lean+=(wish-this.lean)*(1-exp(-dt*9));
     if(this.lean<.0004)this.lean=0;
   }
