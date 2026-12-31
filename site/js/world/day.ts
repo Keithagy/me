@@ -5,6 +5,7 @@ import { TAU, mix, smooth } from '../math.ts';
 export const DAY = 300;
 export const HORIZON = 0.68; // where it is on the landing page
 export const SUN = 0.665; // where the sun goes down
+export const MOON = 0.0306; // how large the moon is at most, from its middle to its rim
 
 // The sun's way round: seconds, angle, speed. Matching speeds hide the seam.
 const arc = [
@@ -47,7 +48,7 @@ export function hour(elapsed: number, ratio: number, calm: boolean) {
     night: 0.38 * (1 - daylight) + 0.45 * smooth(0.18, -0.48, height) + 0.17 * smooth(0, -1, height),
     sunX: 0.5 + (moon ? -0.21 : 0.17) * Math.cos(angle),
     horizonX: 0.5 + 0.17 * Math.cos(angle),
-    radius: (ratio > 1 ? 0.045 : 0.03) * (moon ? 0.68 : 1),
+    radius: (ratio > 1 ? 1 : 2 / 3) * (moon ? MOON : 0.045),
     reflection: solar * mix(0.32, 1, smooth(0.18, 0.58, sunY)) * (moon ? 0.64 : 1.09),
     afterglow: 1 - smooth(0, 0.31, Math.abs(height)),
     stars: smooth(0.04, -0.74, height),

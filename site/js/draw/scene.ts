@@ -3,7 +3,7 @@
 // mark by mark; the things; and the reeds and fireflies.
 import { TAU, clamp, normal, samples, type Rect } from '../math.ts';
 import { FOCAL, HOME, REST } from '../world/camera.ts';
-import { HORIZON } from '../world/day.ts';
+import { HORIZON, MOON } from '../world/day.ts';
 import { MORE } from '../world/land.ts';
 import { SHADOW, flockRows } from '../world/flock.ts';
 import { REED, FLY, KINDS, seedHeads } from '../world/reeds.ts';
@@ -162,7 +162,8 @@ export function Scene(gl: WebGL2RenderingContext) {
     bare: boolean,
     pondRevision = -1,
     measured: { cam: Camera; stood: Camera; visible: WaterAreas | null } | null,
-    detail: number[];
+    detail: number[],
+    quarters: number[];
   function resize(land_: Landscape, plants_: Plants) {
     // The mask and its reflection need clearing once, including their mip levels.
     land = land_;
@@ -192,7 +193,10 @@ export function Scene(gl: WebGL2RenderingContext) {
       targets[name]?.drop();
       targets[name] = target([name], options);
     };
-    page('dome', cols, skyRows, { smooth: false });
+    // Under it is room for the cells round the moon, in quarters.
+    const span = 2 * Math.ceil(MOON * rows) + 4;
+    quarters = [0, 0, 0, skyRows];
+    page('dome', cols, skyRows + 2 * span, { smooth: false });
     // Room at the sides, for views that lean over the edge of the landing page.
     const pad = Math.ceil(cols * 0.3),
       first = Math.floor(rows * 0.66);
@@ -230,6 +234,15 @@ export function Scene(gl: WebGL2RenderingContext) {
       write('flock', flock.ink);
       write('shadow', flock.shadow);
     }
+    // The page may be drawn several times before the sky is again. Until then the moon
+    // stays in the same cells.
+    const span = shot.moon ? (targets.dome.h - quarters[3]) / 2 : 0;
+    quarters = [
+      Math.round(shot.sunX * cols - span / 2),
+      Math.round(shot.sunY * rows - span / 2),
+      span,
+      quarters[3],
+    ];
     targets.dome.draw(() => {
       programs.sky.use({
         grid: [cols, rows, CELL, ratio],
@@ -238,6 +251,7 @@ export function Scene(gl: WebGL2RenderingContext) {
         meteor: [shot.meteor, shot.envelope, shot.fade, +shot.moon],
         tide: shot.tide * TAU,
         sundown: shot.horizonX,
+        quarters,
       });
       g.cover();
     });
@@ -392,6 +406,7 @@ export function Scene(gl: WebGL2RenderingContext) {
       tide: shot.tide * TAU,
       sundown: shot.horizonX,
       fire: shot.reflection,
+      quarters,
       lamp: normal([(shot.sunX - 0.5) * ratio, Math.max(0.1, HORIZON - shot.sunY), FOCAL]),
       bay: [pond.x0, pond.z0, 1 / (pond.nx * pond.cell), 1 / (pond.nz * pond.cell)],
     };

@@ -60,13 +60,18 @@ vec3 seaPrint(vec2 g){
   return mix(G.rgb,print,clear(passing(spot(g,Zh)-eye),measure.zw))/255.;
 }
 
-// ---- The sky's cells, as patches of a dome
+// ---- The sky's cells, as patches of a dome. Those of the moon are in quarters.
+uniform vec4 quarters;
 vec3 skyPrint(vec2 g,vec2 at,vec3 dir){
   vec2 cell=floor(g);
-  ivec2 c=ivec2(clamp(cell,vec2(0.),vec2(textureSize(dome,0)-1)));
+  ivec2 c=ivec2(clamp(cell,vec2(0.),vec2(grid.x,quarters.w)-1.));
+  vec2 near=cell-quarters.xy,quarter=floor(2.*(g-cell));
+  bool fine=min(near.x,near.y)>=0.&&max(near.x,near.y)<quarters.z;
+  if(fine)c=ivec2(2.*near+quarter+vec2(0.,quarters.w));
   vec4 light=texelFetch(dome,c,0),pen=texelFetch(domePen,c,0);
   vec2 span=vec2(1.),part=vec2(0.);
   if(pen.z>WING+.5){int i=int(pen.z-WING-.5);span=vec2(2.);part=vec2(i&1,i>>1);pen.z=WING;}
+  if(fine&&pen.z==DISC){span=vec2(.5);part=-.5*quarter;}
   float ink=mix(.6,stamp((g-cell+part)/span,span*grid.z,pen.z,pen.x,pen.y),clear(passing(dir*60.),span));
   light.rgb+=behind*ring(at)*.60;
   return (light.rgb*(1.+light.w*(ink-.6))+ink*pen.w*vec3(1.,.97,.84))/255.;
