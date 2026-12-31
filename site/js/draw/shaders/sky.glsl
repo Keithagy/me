@@ -1,11 +1,13 @@
 // What every cell of the sky and the hills looks like: its colour and contrast, and the
-// angle, weight and sign of its mark, and any light of its own.
+// angle, weight and sign of its mark, and any light of its own. Under the last row the cells
+// round the moon come again in quarters, for a disc and markings twice as fine.
 layout(location=0) out vec4 light;
 layout(location=1) out vec4 pen;
 uniform vec4 grid;
 uniform vec3 sky;
 uniform vec4 sun;
 uniform vec4 meteor;              // how far across it is, how bright, how much of it is left, and whether this is the moon
+uniform vec4 quarters;            // the first of the cells in quarters, how many each way, and the row they start from
 uniform float tide,sundown;
 uniform sampler2D ground,hills,tones,flock;
 
@@ -21,6 +23,13 @@ bool wing(ivec2 cell,out ivec2 first){
 }
 void main(){
   ivec2 cell=ivec2(gl_FragCoord.xy),first;
+  vec2 at=gl_FragCoord.xy;
+  bool fine=at.y>quarters.w;
+  if(fine){
+    at.y-=quarters.w;
+    if(max(at.x,at.y)>2.*quarters.z){light=pen=vec4(0.);return;}
+    at=quarters.xy+.5*at;cell=ivec2(at);
+  }
   vec4 birds=texelFetch(flock,cell,0);
   // A wing takes four cells, if there are birds enough for one.
   bool winged=wing(cell,first);
@@ -50,17 +59,25 @@ void main(){
 
   // ---- The sun or the moon
   bool lunar=meteor.w>0.;
-  float disc=solar*(1.-ease(sq(radius-.004),sq(radius+.004),d)),halo=exp(-d*42.)*solar;
-  if(disc>0.){
+  float halo=exp(-d*42.)*solar,rim=.004,away=d;
+  vec2 off=vec2(u,dy),inner=max(abs(off)-.5/grid.y,0.); // from its middle, and where the cell comes nearest to that
+  if(fine){
+    // Only the moon itself is any finer. All else in a quarter is as in its cell.
+    off=(at/grid.xy-sun.xy)*vec2(ratio,1.);away=dot(off,off);rim=.5/grid.y;
+  }
+  float disc=solar*(1.-ease(sq(radius-rim),sq(radius+rim),away));
+  // A cell is in quarters or whole, never cut by the rim.
+  bool on=disc>0.||fine&&solar>0.&&dot(inner,inner)<sq(radius+rim);
+  if(on){
     if(!lunar)rgb=mix(rgb,vec3(275.,268.,237.),disc);
     mark=DISC;contrast=.12;weight=.81;
   }
   vec3 dark=vec3(5.,16.,34.)+vec3(92.,114.,185.)*y*y+vec3(32.,26.,33.)*c*cloud;
   dark+=lunar?vec3(28.,45.,62.)*halo:vec3(47.,69.,82.)*halo+vec3(180.,150.,120.)*disc;
   rgb=mix(rgb,dark,night);
-  if(lunar&&disc>0.){
+  if(lunar&&on){
     // Its markings are fixed to the sphere as it moves through the mist.
-    vec2 face=vec2(u,dy)/radius;
+    vec2 face=off/radius;
     float relief=.13*(noise(3.2*face+vec2(7.5,31.))-.5)+.042*(noise(8.*face+vec2(33.,24.))-.5)
       +crater(face,vec2(-.31,-.32),.32)+crater(face,vec2(.05,-.19),.14)+crater(face,vec2(.42,.12),.21)
       +crater(face,vec2(-.19,.54),.12)+crater(face,vec2(.44,-.48),.15);
