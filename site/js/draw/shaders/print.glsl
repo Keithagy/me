@@ -32,6 +32,7 @@ vec3 seaPrint(vec2 g){
   // staggered courses, in steps of two, each with a threshold of its own. A mark is whole
   // or absent, never cut.
   vec2 level=was.level,top=ceil(level);
+#ifndef DISTANT
   if(was.state>=0.){
     vec2 id=floor(g/exp2(top));
     vec2 h=.12+.76*vec2(hash(id,int(top.x)+20),hash(id.yx,int(top.y)+50)),v=smoothstep(h-.12,h+.12,top-level);
@@ -52,6 +53,7 @@ vec3 seaPrint(vec2 g){
       if(a>.003){M+=toneOver(mid,size)*a;ink=max(ink,a);}
     }
   }
+#endif
   // Each mark has one tone, on a ground that has none of its edges.
   vec4 G=toneOver(g,exp2(max(top,vec2(0.))));
   vec3 between=G.rgb*(1.-.6*G.a),print=ink>.003?mix(between,M.rgb/ink*(1.+.4*G.a),min(ink,1.)):between;
@@ -91,8 +93,13 @@ void main(){
   if(shore<1.)c=skyPrint(g,at,dir);
   if(shore>0.){
     dir.y=min(dir.y,-.0035);
+#ifdef DISTANT
+    // Past the pond the height is exactly zero on all three readings.
+    vec3 P=eye+dir*(eye.y/-dir.y);
+#else
     vec3 P=eye-dir*(eye.y/dir.y);
     for(int i=0;i<3;i++)P=eye+dir*((eye.y-swell(P.xz).x)/-dir.y);
+#endif
     c=mix(c,seaPrint(chart(P.xz)),shore);
   }
   color=vec4(c,1.);

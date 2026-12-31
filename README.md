@@ -55,6 +55,8 @@ Run `pnpm run bench:scene --scroll --live --phone` to use the site's own animati
 
 To check the picture as well as the timing, run `node test/compare-scene.ts path/to/earlier/dist` after building. Chrome uses the earlier site's pages and assets for both renderers, freezes the clocks, then compares every RGBA value in 12 frames at each of four window sizes. The command fails on a changed pixel, resolution or multisampling setting. It needs a photo essay to open. Add `--phone` to run only the 390 × 844 view.
 
+Add `--sweep` for a closer look at the walk. It checks every third frame on the way out at dusk and back at night, with eight window sizes covering small phones, tablets and desktop. Combine it with `--phone` to keep the longer walk at one size.
+
 ## Adding something
 
 Every piece of work is one folder, in the folder of its kind. The writing is `index.md`, and whatever it uses lies beside it: pictures, films, recordings, or the files of a program in `source`.

@@ -40,7 +40,13 @@ import type { Body } from '../world/body.ts';
 import type { plant } from '../world/reeds.ts';
 
 type Plants = ReturnType<typeof plant>;
-type WaterAreas = { wide: Rect | null; close: Rect | null; marks: Rect };
+type WaterAreas = {
+  wide: Rect | null;
+  close: Rect | null;
+  marks: Rect;
+  distant: number;
+  fine: number;
+};
 interface Frame {
   cam: Camera;
   stood: Camera;
@@ -105,12 +111,16 @@ export function Scene(gl: WebGL2RenderingContext) {
     { texture, write, shrink, target } = g,
     write_ = (...parts: string[]) => shader(given, base, ...parts);
   const thing = write_(view, bend, thingVert);
+  const walking = (part = '') =>
+    g.program(write_('#define PREPARED', part, view, marks, chart, waterMarks, print));
   const programs = {
     sky: g.program(write_(skyFrag)),
     env: g.program(write_(envFrag)),
     brew: g.program(write_(view, marks, chart, sea, brew)),
     prepare: g.program(write_(view, marks, chart, waterMarks, prepare)),
-    walk: g.program(write_('#define PREPARED', view, marks, chart, waterMarks, print)),
+    walk: walking(),
+    distant: walking('#define DISTANT'),
+    fine: walking('#define FINE'),
     print: g.program(write_(view, marks, chart, waterMarks, print)),
     seen: g.program(write_(view, bend, thingFrag), thing),
     drawn: g.program(write_('#define DRAWN', view, bend, thingFrag), thing),
@@ -220,8 +230,9 @@ export function Scene(gl: WebGL2RenderingContext) {
     at('mirrored', { depth: true });
     strips.reeds.fill(plants.blades);
     strips.flies.fill(plants.flies);
-    // Validate the programs for submerged things before the first walk, without
+    // Validate the programs for the fine water and submerged things before the first walk, without
     // having to draw a second view or read pixels back from the graphics card.
+    programs.fine.check();
     programs.seen.check();
     programs.drawn.check();
   }
@@ -319,8 +330,9 @@ export function Scene(gl: WebGL2RenderingContext) {
   // On the walk the eye stays one unit high, on the centre line, facing forward.
   // Leave both sheets and their lookups in place. Draw only the rectangles
   // print.glsl can read, including marks centred outside the picture.
-  function visibleWater({ eye, ahead, over }: Camera, finer: number[]): WaterAreas | null {
-    const { cols, rows } = land,
+  function visibleWater(cam: Camera, finer: number[], pond: Pond): WaterAreas | null {
+    const { eye, ahead, over } = cam,
+      { cols, rows } = land,
       advance = eye[2] - HOME[2];
     const forward = ahead[2] - T * Math.abs(over[2]);
     if (forward <= 0 || advance < 0 || eye[0] !== 0 || eye[1] !== 1) return null;
@@ -338,7 +350,8 @@ export function Scene(gl: WebGL2RenderingContext) {
     }
     // Bound the nearest intersection with a crest (.09 in Pond, rounded
     // outwards). Include the grazing ray clamp in print.glsl's normalised look.
-    const down = Math.max(T * over[1] - ahead[1], 0.0035 * Math.hypot(1, T, (T * cols) / rows));
+    const grazing = 0.0035 * Math.hypot(1, T, (T * cols) / rows),
+      down = Math.max(T * over[1] - ahead[1], grazing);
     const near = advance + ((1 - 0.1) * forward) / down;
     const last = rows * (1 + (Math.max(0, Db - near) * FOCAL) / (Zb * Zb));
     // In measure.glsl both distances are at most max(D,0)+1, so magnification
@@ -366,7 +379,8 @@ export function Scene(gl: WebGL2RenderingContext) {
     const [x, y, dx, dy] = finer,
       { w, h } = targets.close;
     const across = dx > 0 && cols / 2 - half > x + dx && cols / 2 + half < x + (w - 1) * dx;
-    const end = across && bottom < y + (h - 1) * dy ? Math.min(bottom, y + dy) : bottom;
+    const coversFoot = across && bottom < y + (h - 1) * dy,
+      end = coversFoot ? Math.min(bottom, y + dy) : bottom;
     // The mark sheet is indexed in whole chart cells. For a view that can't
     // fit it, take the original direct path, just as we do during a passage.
     const left = Math.floor(cols / 2 - half),
@@ -374,7 +388,35 @@ export function Scene(gl: WebGL2RenderingContext) {
       width = Math.ceil(cols / 2 + half) - left + 1,
       height = Math.ceil(bottom) - first + 1;
     if (width > targets.marks.w || height > targets.marks.h || first < 0) return null;
+    // Project a chart row back to a line of the picture, from the top. Use
+    // the same two parts of the chart as spot(), with one guard pixel.
+    const pixels = rows * CELL;
+    function line(row: number, distant: boolean) {
+      if (row <= HORIZON) return 0;
+      const t = (row - 0.5) / FOCAL,
+        D = row > 1 ? Db - ((row - 1) * Zb * Zb) / FOCAL : (cos + t * sin) / (t * cos - sin);
+      // At grazing incidence print.glsl can bring the intersection closer.
+      if (distant && D >= advance + forward / grazing) return 0;
+      const [, at, z] = cam.on([0, distant ? 0 : -0.1, D + HOME[2]]);
+      if (D <= advance || z <= 0) return distant ? 0 : pixels;
+      return clamp(distant ? Math.floor(at * pixels) - 1 : Math.ceil(at * pixels) + 1, 0, pixels);
+    }
+    // Above the far line the first ray already misses the pond. Also require
+    // m = (D*cos - sin) / ((D-advance)*ahead.z - ahead.y) <= 1.09. Beyond
+    // the pond m > .93, so even 2*abs(log2(m)) is below .62 - .34 in
+    // measure.glsl. Neither the original nor a neighbouring mark can split.
+    const limit = 1.09,
+      boundary = (limit * (advance * ahead[2] + ahead[1]) - sin) / (limit * ahead[2] - cos),
+      far = Math.max(pond.z0 + pond.nz * pond.cell - HOME[2], boundary),
+      // A split mark can read the fade at the centre of a two-row original.
+      margin = (depth + 1) / rows,
+      distant = line(0.5 + (FOCAL * (cos + far * sin)) / (far * cos - sin) - margin, true);
+    // Below the other line even a trough, including the mark and filter
+    // around it, lies inside the fine sheet. Keep the general shader between.
+    const fine = coversFoot ? pixels - line((y + dy) / rows + margin, false) : 0;
     return {
+      distant,
+      fine: Math.min(fine, pixels - distant),
       marks: [left, first, width, height],
       wide: end < top ? null : area(targets.wide, wide.corner, end, half),
       // A pixel above the first usable row by a full mark cannot reach this sheet.
@@ -484,7 +526,7 @@ export function Scene(gl: WebGL2RenderingContext) {
     const same = (a: Camera, b: Camera) => a.pitch === b.pitch && a.eye.every((v, i) => v === b.eye[i]);
     if (!measured || !same(measured.cam, cam) || !same(measured.stood, stood)) {
       detail = nearest(cam) || [0, 0, 0, 0];
-      const visible = same(cam, stood) ? visibleWater(cam, detail) : null;
+      const visible = same(cam, stood) ? visibleWater(cam, detail, pond) : null;
       targets.measure.draw(() => {
         if (visible) {
           // One reading per half row, including the centre of a two-row mark.
@@ -540,8 +582,26 @@ export function Scene(gl: WebGL2RenderingContext) {
     gl.clear(gl.DEPTH_BUFFER_BIT);
     silent(() => cast(programs.seen, { only: 3, mirror: 1 }));
     gl.depthMask(false);
-    (visible ? programs.walk : programs.print).use(sheets);
-    g.cover();
+    const w = gl.drawingBufferWidth,
+      h = gl.drawingBufferHeight;
+    if (visible && (visible.fine || visible.distant) && w === cols * CELL && h === rows * CELL) {
+      // Only the viewport changes. The print uses absolute pixel centres,
+      // so these adjacent strips still make exactly one full-resolution page.
+      const { fine, distant } = visible;
+      const strip = (program: Program, y: number, height: number) => {
+        if (!height) return;
+        gl.viewport(0, y, w, height);
+        program.use(sheets);
+        g.cover();
+      };
+      strip(programs.fine, 0, fine);
+      strip(programs.walk, fine, h - fine - distant);
+      strip(programs.distant, h - distant, distant);
+      gl.viewport(0, 0, w, h);
+    } else {
+      (visible ? programs.walk : programs.print).use(sheets);
+      g.cover();
+    }
     // The dry parts already wrote their depth. Only a nearer surface can change it.
     gl.depthMask(true);
     gl.depthFunc(gl.LESS);

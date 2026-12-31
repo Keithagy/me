@@ -4,7 +4,15 @@ uniform vec4 wideAt,closeAt; // the corner and patch size of each sheet
 uniform vec2 markOrigin;
 
 // ---- Looking up a patch of water. Close by there is a finer sheet of them.
-bool nearby(vec2 g,out vec2 at){at=(g-closeAt.xy)/closeAt.zw;return closeAt.z>0.&&all(greaterThan(at,vec2(1.)))&&all(lessThan(at,vec2(textureSize(close,0))-1.));}
+bool nearby(vec2 g,out vec2 at){
+  at=(g-closeAt.xy)/closeAt.zw;
+#ifdef FINE
+  // The entire strip, including every tap around a mark, fits on this sheet.
+  return true;
+#else
+  return closeAt.z>0.&&all(greaterThan(at,vec2(1.)))&&all(lessThan(at,vec2(textureSize(close,0))-1.));
+#endif
+}
 vec4 toneAt(vec2 g){vec2 p;return nearby(g,p)?texture(close,p/vec2(textureSize(close,0))):texture(wide,(g-wideAt.xy)/vec2(textureSize(wide,0)));}
 vec4 penAt(vec2 g){vec2 p;return nearby(g,p)?texture(closePen,p/vec2(textureSize(closePen,0))):texture(widePen,(g-wideAt.xy)/vec2(textureSize(widePen,0)));}
 // Over all that a mark covers, when it covers several.

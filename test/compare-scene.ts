@@ -10,9 +10,10 @@ import type { PageImage } from '../site/js/pages/page.ts';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { phone: { type: 'boolean' } },
+  options: { phone: { type: 'boolean' }, sweep: { type: 'boolean' } },
 });
-if (positionals.length !== 1) throw Error('Usage: node test/compare-scene.ts previous-dist [--phone]');
+if (positionals.length !== 1)
+  throw Error('Usage: node test/compare-scene.ts previous-dist [--phone] [--sweep]');
 const before = path.resolve(positionals[0]);
 const scripts = await Promise.all(
   [before, 'dist'].map((dir) => readFile(path.join(dir, 'site.js'), 'utf8')),
@@ -23,6 +24,7 @@ const layouts = [
   [844, 390, 3],
   [1280, 800, 1],
 ];
+if (values.sweep) layouts.push([320, 568, 2], [896, 414, 2], [820, 1180, 2], [1180, 820, 2]);
 
 // The scene has its own manual clock. The small program on the laptop also
 // reads its frame timestamp, and live films would advance independently.
@@ -34,7 +36,7 @@ function freeze() {
 }
 
 // Runs in Chrome. Compare all four channels of every pixel, before compositing.
-async function compare() {
+async function compare(sweep: boolean) {
   const views = [frames[0], frames[1]] as (typeof window)[];
   for (const win of views) {
     if (!win.begun) throw Error(win.name + ' could not draw the scene');
@@ -87,28 +89,34 @@ async function compare() {
     }
     rows.push({ view, changed, peak, where: changed ? [x, y].join(',') : '' });
   }
-  check('Landing');
-  for (let i = 1; i <= 90; i++) {
-    for (const win of views) {
-      win.scrollTo(0, ((win.document.documentElement.scrollHeight - win.innerHeight) * i) / 90);
-      win.estuary.run(1 / 60);
-      win.estuary.render();
-    }
-    // The first step fetches the originals for the album.
-    if (i === 1)
+  async function walk(back: boolean) {
+    for (let i = 1; i <= 90; i++) {
+      const fraction = (back ? 90 - i : i) / 90;
       for (const win of views) {
-        const images: (PageImage | undefined)[] = [
-          ...win.document.images,
-          ...win.estuary.site.holds[0]!.loose,
-        ];
-        await Promise.all(images.map((img) => img?.ready).filter((p) => p !== undefined));
+        win.scrollTo(0, (win.document.documentElement.scrollHeight - win.innerHeight) * fraction);
+        win.estuary.run(1 / 60);
+        win.estuary.render();
       }
-    if ([15, 30, 36, 45, 60, 75, 90].includes(i)) check('Walk ' + i + '/90');
+      // The first step fetches the originals for the album.
+      if (!back && i === 1)
+        for (const win of views) {
+          const images: (PageImage | undefined)[] = [
+            ...win.document.images,
+            ...win.estuary.site.holds[0]!.loose,
+          ];
+          await Promise.all(images.map((img) => img?.ready).filter((p) => p !== undefined));
+        }
+      if (sweep ? i % 3 === 0 : [15, 30, 36, 45, 60, 75, 90].includes(i))
+        check((back ? 'Return ' : 'Walk ') + i + '/90');
+    }
+    for (const win of views) {
+      win.estuary.run(2);
+      const at = win.estuary.site.journey.at;
+      if (back ? at > 0.01 : at < 1) throw Error(win.name + ' did not finish the walk');
+    }
   }
-  for (const win of views) {
-    win.estuary.run(2);
-    if (win.estuary.site.journey.at < 1) throw Error(win.name + ' never reached the water');
-  }
+  check('Landing');
+  await walk(false);
   check('Water at dusk');
   for (const win of views) win.estuary.hour = 110;
   check('Water at night');
@@ -123,6 +131,16 @@ async function compare() {
     if (win.estuary.over !== 0) throw Error(win.name + ' never reached the album');
   }
   check('Album at noon');
+  if (sweep) {
+    for (const win of views) {
+      win.estuary.go(-1);
+      win.estuary.run(3);
+      win.estuary.hour = 110;
+    }
+    check('After the album at night');
+    await walk(true);
+    check('Landing at night');
+  }
   return { w, h, rows };
 }
 
@@ -169,7 +187,7 @@ try {
         (win) => (win as typeof window).begun || !win.document.documentElement.className,
       ),
     );
-    const { w, h, rows } = await page.evaluate(compare);
+    const { w, h, rows } = await page.evaluate(compare, values.sweep ?? false);
     if (errors.length) throw Error(errors.join('\n'));
     console.log(width + '×' + height + ' · ' + rows.length + ' frames · ' + w + '×' + h + ' RGBA');
     const failed = rows.filter((row) => row.changed);

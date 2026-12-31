@@ -57,6 +57,8 @@ The [waves](js/world/waves.as) and [birds](js/world/birds.as) use WebAssembly wh
 
 On the walk, each sheet of water only needs drawing where the camera can sample it. Where the finer sheet fills the view, the wider one can stop at its edge. `visibleWater` in [scene.ts](js/draw/scene.ts) allows for wave crests, the span of a whole mark and the texture filter. The size, spacing and positions of the samples stay the same.
 
+The camera always faces the far bank, so one calculation can settle which parts of the picture need which readings. Beyond the last ripple, where no mark can split, the print can meet the water at height zero straight away. Where every reading falls on the fine sheet, the print can go straight to that sheet. The strip between takes the usual readings. All three use the same pixel centres, including along the joins.
+
 The moon is small and has the most to show, so its cells are printed in quarters. [sky.glsl](js/draw/shaders/sky.glsl) works them out in a few spare rows under the sky, and `skyPrint` in [print.glsl](js/draw/shaders/print.glsl) looks there for any cell near the moon. Hills in front of it keep whole marks. Reflections still take their light from the whole cells.
 
 Along the walk, the original marks still have their places on the landing grid. Every frame, one cell of each mark takes its colour, angle, weight and sign from the water. The other cells only keep how much the mark has faded, so a new mark can look that up at its centre. The print reads these values at full precision. Beyond the sides of the grid the pattern turns back on itself, so those cells keep separate entries. When the camera leaves the walk the print takes its readings directly from the water.
