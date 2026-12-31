@@ -63,6 +63,19 @@ vec3 playing(){vec3 c=textureLod(film,vec2(.5),20.).rgb*awake;return c/(max(c.r,
 
 // ---- In the light of this hour
 vec3 sunlight(){return hours(vec3(1.42,.94,.60),vec3(1.16,1.13,1.04),vec3(.52,.74,1.12))*mix(.55,1.,sat(sun.z*2.));}
+// Water runs off a hard surface quickly. Paper and leather stay dark a little longer.
+float dampness(float y){
+  bool paper=is(PAGES)||is(TURNING)||is(LEAVES)||is(CARD)||is(PHOTO);
+  bool leather=is(COVER)||is(SPINE)||is(LEATHER)||is(LID);
+  float hold=paper?1.:leather?.75:is(CABINET)?.45:.08;
+  float wet=(mix(soaked.y,soaked.z,hold)-soaked.x)/body.w,above=(y-body.y-soaked.x)/body.w;
+  if(above>=2.*wet)return 0.;
+  // Each patch dries in its own time. Keep it on the object as it rocks, and let
+  // even the last damp patches shrink back to the waterline.
+  vec2 p=vPlace.xz+(paper?vec2(17.*layer):vPlace.y*vec2(.53,.85));
+  float grain=noise(p*7.5)-.5+.45*(noise(mat2(21.,-13.,13.,21.)*p)-.5);
+  return mix(.05,.10,hold)*ease(-.27*wet,.08+.32*wet,wet*(1.+grain)-above);
+}
 vec3 cel(vec3 a,vec3 n,vec3 P,bool dry){
   vec3 shade=hours(vec3(.44,.355,.475),vec3(.56,.58,.67),vec3(.25,.275,.46)),sky_=hours(vec3(.80,.575,.545),vec3(.92,.89,.88),vec3(.345,.375,.545));
   float top=over_(.50,n.y);
@@ -76,8 +89,7 @@ vec3 cel(vec3 a,vec3 n,vec3 P,bool dry){
     float e=lights[i].w*max(dot(n,o),0.)*max(dot(-o,facing[i]),0.)/(r2+.012*body.w*body.w);
     light+=(i==0?vec3(.30,.52,.60):playing()*.75)*1.05*ease(.02,.60,e);
   }
-  // It has been under water, and is darker where it is still wet.
-  return a*light*(dry?1.:mix(1.,.80,ease(-.01,.09*body.w,soaked.z-P.y+body.y)));
+  return a*light*(dry?1.:1.-dampness(P.y));
 }
 
 #ifndef DRAWN

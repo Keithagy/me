@@ -25,6 +25,38 @@ const pixels = async (page: Page, clip: { x: number; y: number; width: number; h
 const hide = (page: Page, css: string) => page.addStyleTag({ content: css }),
   HOURS = { dusk: 14, night: 110, noon: 238 };
 
+void test('paper dries in faint patches even at the same height above the water', async (t) => {
+  const s = await site.open();
+  t.after(s.done);
+  const { drying, soaked } = await s.page.evaluate(() => {
+    const { gl, site } = estuary,
+      photo = site.afloat.bodies[4],
+      { drawingBufferWidth: w, drawingBufferHeight: h } = gl;
+    // Lay a loose photograph level and compare the same strip of ink three times.
+    photo.turn = [0, 0, 0];
+    photo.y = 0.08 * photo.size;
+    photo.line = photo.film = -photo.y;
+    const [left, v] = site.journey.view.on(photo.put([-0.065, 0, 0])),
+      [right] = site.journey.view.on(photo.put([0.065, 0, 0])),
+      x = Math.ceil(left * w),
+      y = Math.floor((1 - v) * h),
+      width = Math.floor((right - left) * w);
+    const row = (wet: number) => {
+      photo.damp = photo.line + wet * photo.size;
+      estuary.look();
+      const pixels = new Uint8Array(width * 4);
+      gl.readPixels(x, y, width, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      return pixels.filter((_, i) => i % 4 === 0);
+    };
+    const dry = row(0);
+    const loss = (wet: Uint8Array) => Array.from(dry, (red, i) => (red - wet[i]) / red);
+    return { drying: loss(row(0.16)), soaked: Math.max(...loss(row(0.4))) };
+  });
+  assert(soaked > 0.05 && soaked < 0.14, `wet paper darkened by ${soaked}`);
+  assert(Math.max(...drying) - Math.min(...drying) > 0.025, 'the whole strip dried at once');
+  assert.deepEqual(s.errors, []);
+});
+
 void test('water slopes match the reference grid and cached passes follow the camera and water', async () => {
   const s = await site.open(),
     { page } = s;
